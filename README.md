@@ -71,6 +71,8 @@ The custom PCB is designed in KiCad 10. **[`MP3PlayerPCB_v2/`](MP3PlayerPCB_v2/)
   <img src="MP3PlayerPCB_v2/renders/schematic.png" alt="KiCad schematic of the v2 main board" width="860">
 </p>
 
+**[`MP3PlayerPCB_v3/`](MP3PlayerPCB_v3/)** is the next board, designed but not yet fabricated: a bare ESP32-WROVER-E-N4R8 module with on-board USB-C charging, cell protection, a CH340C USB-UART bridge with auto-reset, a microSD socket and a UART/JTAG debug header (72.0 x 40.5 mm). Its [README](MP3PlayerPCB_v3/README.md) lists the pin changes the firmware needs.
+
 The earlier v1 project ([`MP3PlayerPCB/`](MP3PlayerPCB/)) is kept for reference. Its schematic covers the MCU module, the GC9A01 display connector, the next/previous buttons and rotary encoder, and on-board TP4056 LiPo charging with charge and standby LEDs; v2 moves charging to an off-board TP4056 module.
 
 <p align="center">
@@ -248,7 +250,8 @@ Pseudo-Vinyl-MP3-Player/
 ├── tools/
 │   └── prescale_art/        # Album art pre-scaler (CLI + GUI)
 ├── MP3PlayerPCB/            # KiCad PCB design, v1
-└── MP3PlayerPCB_v2/         # KiCad PCB design, v2 (ESP32-CAM main board, routed)
+├── MP3PlayerPCB_v2/         # KiCad PCB design, v2 (ESP32-CAM main board, routed)
+└── MP3PlayerPCB_v3/         # KiCad PCB design, v3 (ESP32-WROVER-E module, USB-C, charger)
 ```
 
 ## License

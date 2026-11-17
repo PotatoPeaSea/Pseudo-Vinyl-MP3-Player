@@ -1,0 +1,6 @@
+__pycache__/
+scripts/route_in.json
+scripts/netlist.tmp
+*-backups/
+fp-info-cache
+*.lck

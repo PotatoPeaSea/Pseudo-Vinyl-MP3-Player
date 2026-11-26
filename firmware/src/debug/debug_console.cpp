@@ -13,14 +13,16 @@ struct Command {
     const char *help;
 };
 
+// Stands in for the touch panel in the esp32cam-debug build (touch and the
+// serial port share GPIO 1/3). Touch equivalents in brackets.
 static const Command COMMANDS[] = {
-    { "play",  'p', InputEvent::BTN_PLAY,  "PLAY button (play/pause, select in menus)" },
-    { "next",  'n', InputEvent::BTN_NEXT,  "NEXT button (next track, next screen)" },
-    { "prev",  'b', InputEvent::BTN_PREV,  "PREV button (prev track, prev screen)" },
-    { "cw",    '+', InputEvent::ENC_CW,    "Encoder clockwise (vol up, focus next)" },
-    { "ccw",   '-', InputEvent::ENC_CCW,   "Encoder counter-clockwise (vol down, focus prev)" },
-    { "press", 'e', InputEvent::ENC_PRESS, "Encoder push (back / to Now Playing)" },
-    { "mode",  'm', InputEvent::MODE_CYCLE, "Cycle play mode (normal/shuffle/repeat)" },
+    { "play",  'p', InputEvent::BTN_PLAY,  "Play/pause; select in menus [tap]" },
+    { "next",  'n', InputEvent::BTN_NEXT,  "Next track / next screen [swipe left]" },
+    { "prev",  'b', InputEvent::BTN_PREV,  "Prev track / prev screen [swipe right]" },
+    { "cw",    '+', InputEvent::ENC_CW,    "Vol up / focus next [drag up]" },
+    { "ccw",   '-', InputEvent::ENC_CCW,   "Vol down / focus prev [drag down]" },
+    { "press", 'e', InputEvent::ENC_PRESS, "Back / to Now Playing [long press]" },
+    { "mode",  'm', InputEvent::MODE_CYCLE, "Cycle play mode [tap top bar]" },
     { "tone",  't', InputEvent::TONE_TEST,  "Toggle 440Hz test tone (bypasses SD+MP3)" },
 };
 static const int NUM_COMMANDS = sizeof(COMMANDS) / sizeof(COMMANDS[0]);
@@ -113,7 +115,7 @@ static void handleLine(char *line) {
 // ── Public API ──────────────────────────────────────────────
 
 void DebugConsole::init() {
-    Serial.println("[Debug] Serial console active — drive buttons/encoder over serial");
+    Serial.println("[Debug] Serial console active — touch is off in this build, drive the UI over serial");
     printHelp();
 }
 

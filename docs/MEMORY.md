@@ -656,3 +656,27 @@ folder on-device, confirming the correct subset of songs loads and the
 previous selection's playback stops cleanly) was not exercised in this
 session — no physical button/encoder input or debug-console interaction was
 driven during the flash-and-watch check, only the boot sequence.
+
+---
+
+## Board variant: ESP32-CAM + CST816S touch (`feature/esp32cam-touch`, 2026-11-25)
+
+AI-Thinker ESP32-CAM (same classic ESP32 die, **4MB PSRAM** instead of 8MB,
+camera removed). Pin map from `MP3PlayerPCB_v2`. Touch replaces the buttons
+and encoder. Wiring and controls are in `docs/ESP32CAM_TOUCH.md`.
+
+Memory-relevant differences (build-verified only, not yet on hardware):
+
+- Static RAM: **54,324 bytes** (`pio run -e esp32cam`), up from ~52KB. The
+  increase is the I2C driver and the gesture/touch state. The touch LVGL
+  pointer driver is static (~60B), and there is no new heap allocation
+  apart from the Wire driver's small buffers.
+- PSRAM is half the WROVER's. Nothing here uses more than ~200KB of it
+  (album art is 112.5KB max), so the >4KB-to-PSRAM malloc rule still holds
+  with plenty of room.
+- Touch is polled at 100Hz from the existing 3KB input task, which has no
+  new stack-heavy calls. The I2C read is a 6-byte burst with a 10ms Wire
+  timeout, so a wedged bus can't stall input for long.
+- The serial console and the touch bus share GPIO 1/3, so **heap logs stop
+  once `Input::init()` runs** (the last step before task spawn). Runtime
+  heap telemetry needs the `esp32cam-debug` build (touch off).

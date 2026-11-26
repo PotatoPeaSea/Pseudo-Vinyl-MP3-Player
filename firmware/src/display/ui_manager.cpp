@@ -3,6 +3,7 @@
 #include "../audio/audio_manager.h"
 #include "../storage/sd_manager.h"
 #include "../bluetooth/bt_manager.h"
+#include "../input/input_manager.h"
 #include <lvgl.h>
 #include <Arduino.h>
 
@@ -31,8 +32,11 @@ static volatile int pendingPlaylistSelect = -1;          // index into playlistL
 static std::vector<BtDevice> btDevices;                 // capped at MAX_BT_DEVICES
 static String btStatus = "Off";
 
-// ── Input (virtual keypad fed by the input task) ────────────
+// ── Input ───────────────────────────────────────────────────
+// Virtual keypad: fed by the debug serial console (focus/select keys).
 static lv_indev_t *keypad_indev = nullptr;
+// Pointer: the CST816S touch panel (taps + drag-scrolling in lists).
+static lv_indev_t *touch_indev = nullptr;
 
 #define KEYQ_SIZE 8
 static volatile uint32_t keyQueue[KEYQ_SIZE];
@@ -151,7 +155,33 @@ static void setupListBtn(lv_obj_t *btn, lv_group_t *grp) {
     lv_obj_add_style(btn, &style_list_btn, 0);
     lv_obj_add_style(btn, &style_list_btn_focus, LV_STATE_FOCUS_KEY);
     lv_obj_add_style(btn, &style_list_btn_focus, LV_STATE_FOCUSED);
+    lv_obj_add_style(btn, &style_list_btn_focus, LV_STATE_PRESSED);   // touch feedback
     if (grp) lv_group_add_obj(grp, btn);
+}
+
+// ── Touch pointer indev ─────────────────────────────────────
+// Reads the sample the input task last published (no I2C on this task).
+// A touch that a gesture claimed (horizontal swipe, long press — see
+// input_manager.h) is handed to lv_indev_wait_release() exactly once, while
+// LVGL is still tracking it: LVGL then ends it with PRESS_LOST instead of
+// CLICKED, so swiping across a list item never also opens it. Once only,
+// because wait_release on an idle pointer would swallow the NEXT tap.
+static void touchReadCb(lv_indev_drv_t *drv, lv_indev_data_t *data) {
+    static uint16_t sawSeq = 0;      // last touch LVGL saw pressed
+    static uint16_t waitedSeq = 0;   // last touch already handed to wait_release
+
+    uint32_t s = Input::touchSample();
+    bool pressed = s >> 31;
+    uint16_t seq = (s >> 16) & 0x7FFF;
+    data->point.x = (s >> 8) & 0xFF;
+    data->point.y = s & 0xFF;
+    data->state = pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+
+    if (pressed) sawSeq = seq;
+    if (seq != 0 && seq == sawSeq && seq == Input::claimedSeq() && seq != waitedSeq) {
+        waitedSeq = seq;
+        if (touch_indev) lv_indev_wait_release(touch_indev);
+    }
 }
 
 // ── Virtual keypad indev ────────────────────────────────────
@@ -659,6 +689,7 @@ static void doShowScreen(Screen screen) {
         lv_indev_reset(keypad_indev, nullptr);   // drop refs into the old tree
         lv_indev_set_group(keypad_indev, nullptr);
     }
+    if (touch_indev) lv_indev_reset(touch_indev, nullptr);   // same, for touch
     lv_scr_load(placeholder);
     if (old && old != placeholder) lv_obj_del(old);
     if (oldGrp) lv_group_del(oldGrp);
@@ -688,12 +719,21 @@ static void doShowScreen(Screen screen) {
 void UI::init() {
     initStyles();
 
-    // Virtual keypad driven by the encoder/buttons
+    // Virtual keypad driven by the debug serial console
     static lv_indev_drv_t indev_drv;
     lv_indev_drv_init(&indev_drv);
     indev_drv.type = LV_INDEV_TYPE_KEYPAD;
     indev_drv.read_cb = keypadReadCb;
     keypad_indev = lv_indev_drv_register(&indev_drv);
+
+#if TOUCH_ENABLED
+    // Touch panel as an LVGL pointer (static driver: ~60 bytes, no heap)
+    static lv_indev_drv_t touch_drv;
+    lv_indev_drv_init(&touch_drv);
+    touch_drv.type = LV_INDEV_TYPE_POINTER;
+    touch_drv.read_cb = touchReadCb;
+    touch_indev = lv_indev_drv_register(&touch_drv);
+#endif
 
     // Start on song list (init runs before the tasks — direct build is safe)
     doShowScreen(Screen::SONG_LIST);

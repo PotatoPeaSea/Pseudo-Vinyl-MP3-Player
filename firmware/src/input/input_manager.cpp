@@ -1,5 +1,8 @@
 #include "input_manager.h"
 #include "../config.h"
+#if TOUCH_ENABLED
+#include "touch_cst816s.h"
+#endif
 
 // ── Event Queue ─────────────────────────────────────────────
 #define EVENT_QUEUE_SIZE 16
@@ -15,96 +18,151 @@ static void pushEvent(InputEvent evt) {
     }
 }
 
-// ── Button Debounce State ───────────────────────────────────
-struct ButtonState {
-    uint8_t pin;
-    InputEvent event;
-    bool lastReading;
-    bool stableState;
-    unsigned long lastChange;
-};
+// ── Shared touch state (written by input task, read by UI task) ─
+// One 32-bit word so the UI task never sees a torn x/y/pressed triple.
+static volatile uint32_t s_sample = 0;
+static volatile uint16_t s_claimedSeq = 0;
 
-static ButtonState buttons[] = {
-    { PIN_BTN_PLAY, InputEvent::BTN_PLAY, true, true, 0 },
-    { PIN_BTN_NEXT, InputEvent::BTN_NEXT, true, true, 0 },
-    { PIN_BTN_PREV, InputEvent::BTN_PREV, true, true, 0 },
-    { PIN_ENC_SW,   InputEvent::ENC_PRESS, true, true, 0 },
-};
-static const int NUM_BUTTONS = sizeof(buttons) / sizeof(buttons[0]);
+#if TOUCH_ENABLED
 
-// ── Rotary Encoder State ────────────────────────────────────
-static volatile int encCounter = 0;
-static uint8_t encLastState = 0;
+static uint16_t s_seq = 0;   // current/last touch sequence number
 
-static void IRAM_ATTR encISR() {
-    uint8_t a = digitalRead(PIN_ENC_A);
-    uint8_t b = digitalRead(PIN_ENC_B);
-    uint8_t state = (a << 1) | b;
-
-    // Simple gray-code state machine
-    static const int8_t encTable[] = {
-        0, -1,  1,  0,
-        1,  0,  0, -1,
-       -1,  0,  0,  1,
-        0,  1, -1,  0
-    };
-
-    int8_t dir = encTable[(encLastState << 2) | state];
-    encCounter += dir;
-    encLastState = state;
+static void publish(bool pressed, uint16_t x, uint16_t y) {
+    s_sample = ((pressed ? 1u : 0u) << 31) |
+               ((uint32_t)(s_seq & 0x7FFF) << 16) |
+               ((uint32_t)(x & 0xFF) << 8) |
+               (uint32_t)(y & 0xFF);
 }
+
+static void claim() {
+    s_claimedSeq = s_seq;
+}
+
+// ── Gesture recogniser ──────────────────────────────────────
+//
+//   PENDING  finger down, hasn't moved TOUCH_AXIS_LOCK_PX yet
+//     → moves mostly sideways  → HORIZ (claimed; swipe decided on lift)
+//     → moves mostly up/down   → VERT  (DRAG_UP/DOWN steps while moving,
+//                                       NOT claimed: LVGL scrolls lists)
+//     → held TOUCH_LONG_MS     → LONG  (claimed; ENC_PRESS fired at once)
+//     → lifted                 → TOUCH_TAP / TOUCH_TAP_TOP
+//
+// Swipe direction follows "page turning": finger moves left = NEXT.
+enum class TState : uint8_t { IDLE, PENDING, HORIZ, VERT, LONG };
+static TState   ts = TState::IDLE;
+static int16_t  startX = 0, startY = 0;
+static int16_t  lastX = 0, lastY = 0;
+static int16_t  stepY = 0;            // y at the last emitted drag step
+static uint32_t startMs = 0;
+static uint8_t  missed = 0;           // consecutive failed reads mid-touch
+
+static void onRelease() {
+    switch (ts) {
+        case TState::PENDING:
+            pushEvent(startY < TOUCH_TOP_ZONE_PX ? InputEvent::TOUCH_TAP_TOP
+                                                 : InputEvent::TOUCH_TAP);
+            break;
+        case TState::HORIZ: {
+            int dx = lastX - startX;
+            if (dx <= -TOUCH_SWIPE_PX)      pushEvent(InputEvent::BTN_NEXT);
+            else if (dx >= TOUCH_SWIPE_PX)  pushEvent(InputEvent::BTN_PREV);
+            // shorter: cancelled — the claim still kept LVGL from clicking
+            break;
+        }
+        default:
+            break;   // VERT already emitted its steps, LONG fired on hold
+    }
+    ts = TState::IDLE;
+    publish(false, lastX, lastY);
+}
+
+static void track(const Touch::Point &p, uint32_t now) {
+    if (ts == TState::IDLE) {
+        if (++s_seq > 0x7FFF || s_seq == 0) s_seq = 1;
+        ts = TState::PENDING;
+        startX = lastX = p.x;
+        startY = lastY = p.y;
+        startMs = now;
+    }
+    lastX = p.x;
+    lastY = p.y;
+    publish(true, p.x, p.y);
+
+    int dx = lastX - startX;
+    int dy = lastY - startY;
+
+    if (ts == TState::PENDING) {
+        if (abs(dx) >= TOUCH_AXIS_LOCK_PX || abs(dy) >= TOUCH_AXIS_LOCK_PX) {
+            if (abs(dx) > abs(dy)) {
+                ts = TState::HORIZ;
+                claim();
+            } else {
+                ts = TState::VERT;
+                stepY = startY;
+            }
+        } else if (now - startMs >= TOUCH_LONG_MS) {
+            ts = TState::LONG;
+            claim();
+            pushEvent(InputEvent::ENC_PRESS);
+        }
+    }
+
+    if (ts == TState::VERT) {
+        while (lastY <= stepY - TOUCH_VOL_STEP_PX) {   // finger moved up
+            pushEvent(InputEvent::DRAG_UP);
+            stepY -= TOUCH_VOL_STEP_PX;
+        }
+        while (lastY >= stepY + TOUCH_VOL_STEP_PX) {   // finger moved down
+            pushEvent(InputEvent::DRAG_DOWN);
+            stepY += TOUCH_VOL_STEP_PX;
+        }
+    }
+}
+
+#endif // TOUCH_ENABLED
 
 // ── Public API ──────────────────────────────────────────────
 
 void Input::init() {
-    // Buttons (active LOW with internal pull-up)
-    for (int i = 0; i < NUM_BUTTONS; i++) {
-        pinMode(buttons[i].pin, INPUT_PULLUP);
-    }
+#if TOUCH_ENABLED
+    // Last words on the serial port: GPIO 1/3 become the I2C bus below.
+    Serial.printf("[Input] Handing GPIO %d/%d to touch I2C — serial goes "
+                  "quiet now (build esp32cam-debug for a console)\n",
+                  PIN_TOUCH_SDA, PIN_TOUCH_SCL);
+    Serial.flush();
+    Serial.end();
 
-    // Encoder A/B with interrupt
-    pinMode(PIN_ENC_A, INPUT_PULLUP);
-    pinMode(PIN_ENC_B, INPUT_PULLUP);
-    encLastState = (digitalRead(PIN_ENC_A) << 1) | digitalRead(PIN_ENC_B);
-    attachInterrupt(digitalPinToInterrupt(PIN_ENC_A), encISR, CHANGE);
-    attachInterrupt(digitalPinToInterrupt(PIN_ENC_B), encISR, CHANGE);
-
-    Serial.println("[Input] Buttons + encoder initialized");
+    Touch::begin(PIN_TOUCH_SDA, PIN_TOUCH_SCL, TOUCH_I2C_HZ);
+    // Nothing to log to anymore; a missing/asleep controller is retried on
+    // every poll, and the touchtest build shows the chip ID on screen.
+#else
+    Serial.println("[Input] Touch disabled (debug build) — use the serial console");
+#endif
 }
 
 void Input::poll() {
-    unsigned long now = millis();
+#if TOUCH_ENABLED
+    uint32_t now = millis();
+    Touch::Point p;
+    bool ok = Touch::read(p);
 
-    // ── Debounce buttons ────────────────────────────────────
-    for (int i = 0; i < NUM_BUTTONS; i++) {
-        bool reading = digitalRead(buttons[i].pin);
-
-        if (reading != buttons[i].lastReading) {
-            buttons[i].lastChange = now;
+    if (!ok) {
+        // A NACK mid-touch is usually a glitch, not a lift — hold the
+        // current state for a few polls before calling it a release.
+        if (ts != TState::IDLE && ++missed >= 5) {
+            missed = 0;
+            onRelease();
         }
-        buttons[i].lastReading = reading;
-
-        if ((now - buttons[i].lastChange) > DEBOUNCE_MS) {
-            // Trigger on falling edge (HIGH -> LOW = button pressed)
-            if (!reading && buttons[i].stableState) {
-                pushEvent(buttons[i].event);
-            }
-            buttons[i].stableState = reading;
-        }
+        return;
     }
+    missed = 0;
 
-    // ── Encoder rotation ────────────────────────────────────
-    noInterrupts();
-    int count = encCounter;
-    encCounter = 0;
-    interrupts();
-
-    // Encoder typically generates 2 or 4 counts per detent
-    if (count >= 2) {
-        pushEvent(InputEvent::ENC_CW);
-    } else if (count <= -2) {
-        pushEvent(InputEvent::ENC_CCW);
+    if (p.pressed) {
+        track(p, now);
+    } else if (ts != TState::IDLE) {
+        onRelease();
     }
+#endif
 }
 
 InputEvent Input::getEvent() {
@@ -120,4 +178,12 @@ bool Input::hasEvent() {
 
 void Input::inject(InputEvent evt) {
     pushEvent(evt);
+}
+
+uint32_t Input::touchSample() {
+    return s_sample;
+}
+
+uint16_t Input::claimedSeq() {
+    return s_claimedSeq;
 }

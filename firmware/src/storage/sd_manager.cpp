@@ -13,7 +13,21 @@ bool Storage::init() {
     // peripheral's pins are fixed in the IOMUX (14/15/2), setPins() is a
     // GPIO-matrix-only API this chip doesn't support, so begin() just uses
     // the hardware default, which already matches those constants.
-    if (!SD_MMC.begin("/sdcard", /*mode1bit=*/true)) {
+    //
+    // ESP32-CAM: the onboard slot's DAT3 pin is wired to GPIO 13, which is
+    // also the display's SCLK. A card that sees DAT3 (= its CS) LOW during
+    // CMD0 drops into SPI mode and the SDMMC mount fails — and SPI mode-0
+    // SCLK idles LOW once TFT_eSPI is up. So park GPIO 13 HIGH as a plain
+    // GPIO for the mount, then hand it back to the VSPI clock TFT_eSPI uses.
+    // (Afterwards the card is in SD mode and ignores DAT3 toggling; IDF
+    // only drives DAT3 itself in 4-bit mode.) No display traffic can race
+    // this: it runs in setup(), before the UI task exists.
+    pinMode(PIN_TFT_SCLK, OUTPUT);
+    digitalWrite(PIN_TFT_SCLK, HIGH);
+    delay(2);
+    bool ok = SD_MMC.begin("/sdcard", /*mode1bit=*/true);
+    pinMatrixOutAttach(PIN_TFT_SCLK, VSPICLK_OUT_IDX, false, false);
+    if (!ok) {
         Serial.println("[SD] Mount FAILED");
         mounted = false;
         return false;

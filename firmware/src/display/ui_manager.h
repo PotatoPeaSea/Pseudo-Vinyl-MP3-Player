@@ -18,9 +18,10 @@
  * footprint). showScreen() is safe from any task/callback: the actual
  * rebuild is deferred to the next UI::update() on the UI task.
  *
- * Navigation: a virtual LVGL keypad — the input task forwards encoder
- * turns as LV_KEY_NEXT/PREV and the select button as LV_KEY_ENTER via
- * sendKey().
+ * Navigation: the CST816S touch panel is an LVGL pointer indev (tap items,
+ * drag lists — see input_manager.h for how gestures claim touches). A
+ * virtual LVGL keypad stays for the debug console, which sends
+ * LV_KEY_NEXT/PREV/ENTER via sendKey().
  */
 
 enum class Screen : uint8_t {

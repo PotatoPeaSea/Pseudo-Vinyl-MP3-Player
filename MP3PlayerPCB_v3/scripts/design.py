@@ -53,7 +53,7 @@ WROVER_PINS = [
     ("37", "IO23", "TFT_MOSI"), ("38", "GND", G), ("39", "GND", G),
 ]
 part("U1", "MP3Player_v3:ESP32-WROVER-E", "ESP32-WROVER-E-N4R8", "MP3Player_v3:ESP32-WROVER-E",
-     "C529587", (180, 195, 0), (56.3, 19.5, -90), {n: net for n, _, net in WROVER_PINS})
+     "C967023", (180, 195, 0), (56.3, 19.5, -90), {n: net for n, _, net in WROVER_PINS})
 R("R12", "10k", R10K, V3, "EN", (246, 150), (64.0, 8.6, 90))
 C("C8", "1uF", "C15849", "EN", G, (246, 158), (62.2, 6.2, 0))
 C("C6", "22uF", "C45783", V3, G, (246, 166), (66.9, 8.4, 90), fp=C0805)
@@ -68,6 +68,13 @@ part("J1", "Connector:USB_C_Receptacle_USB2.0_16P", "USB-C", "Connector_USB:USB_
 R("R1", "5.1k", "C23186", "CC1", G, (88, 40), (24.5, 7.4, 90))
 R("R2", "5.1k", "C23186", "CC2", G, (88, 48), (13.4, 10.0, 0))
 C("C1", "10uF", C10U, "VBUS", G, (88, 56), (27.0, 7.8, 90), fp=C0805)
+# ESD on D+/D- (flow-through: 1/6 = D+, 3/4 = D-) and a clamp on VBUS for hot-plug overshoot
+# (the TP4056 is rated 8 V absolute maximum on VCC).
+part("U6", "Power_Protection:USBLC6-2SC6", "USBLC6-2SC6", "Package_TO_SOT_SMD:SOT-23-6", "C7519",
+     (100, 100, 0), (20.6, 10.4, 0),
+     {"1": "USB_DP", "6": "USB_DP", "3": "USB_DM", "4": "USB_DM", "2": G, "5": "VBUS"})
+part("D4", "Device:D_Zener", "SMF5.0A (TVS)", "Diode_SMD:D_SOD-123F", "C151296", (88, 66, 0),
+     (29.5, 15.15, 0), {"1": "VBUS", "2": G})
 
 # ── LiPo charger ──────────────────────────────────────────────────────────────
 part("U2", "Battery_Management:TP4056-42-ESOP8", "TP4056",
@@ -81,17 +88,18 @@ R("R4", "1k", R1K, "VBUS", "LED_CHG_A", (195, 54), (28.3, 20.4, 0))
 part("D2", "Device:LED", "RED (charging)", L0603, "C2286", (195, 62, 0), (28.3, 18.6, 0),
      {"1": "CHRG_N", "2": "LED_CHG_A"})
 R("R5", "1k", R1K, "VBUS", "LED_STB_A", (195, 72), (31.9, 22.2, 0))
-part("D3", "Device:LED", "GREEN (full)", L0603, "C72043", (195, 80, 0), (28.3, 22.2, 0),
+part("D3", "Device:LED", "GREEN (full)", L0603, "C12624", (195, 80, 0), (28.3, 22.2, 0),
      {"1": "STDBY_N", "2": "LED_STB_A"})
 
 # ── Battery connector and cell protection ─────────────────────────────────────
-part("J2", "Connector_Generic_MountingPin:Conn_01x02_MountingPin", "LiPo (JST-PH)",
-     "Connector_JST:JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal", "C295747",
-     (250, 45, 0), (45.2, 35.5, 0), {"1": "VBAT", "2": "BAT_N", "MP": G})
+# Battery leads soldered straight into two plated holes (no connector); pin 1 (square) = cell +.
+part("J2", "Connector_Generic:Conn_01x02", "LiPo wires",
+     "Connector_Wire:SolderWire-0.127sqmm_1x02_P3.7mm_D0.48mm_OD1mm", "",
+     (250, 45, 0), (41.8, 37.5, 0), {"1": "VBAT", "2": "BAT_N"}, hand=True)
 part("U3", "Battery_Management:DW01A", "DW01A", "Package_TO_SOT_SMD:SOT-23-6", "C351410",
      (285, 48, 0), (53.0, 37.0, 0),
      {"1": "DW_OD", "2": "DW_CS", "3": "DW_OC", "4": None, "5": "DW_VCC", "6": "BAT_N"})
-part("Q2", "MP3Player_v3:FS8205A", "FS8205A", "Package_SO:TSSOP-8_4.4x3mm_P0.65mm", "C16052",
+part("Q2", "MP3Player_v3:FS8205A", "FS8205A", "Package_SO:TSSOP-8_4.4x3mm_P0.65mm", "C7419210",
      (285, 88, 0), (59.5, 37.0, 0),
      {"1": "FET_D", "8": "FET_D", "2": "BAT_N", "3": "BAT_N", "4": "DW_OD", "5": "DW_OC",
       "6": G, "7": G})
@@ -104,7 +112,7 @@ part("Q1", "Transistor_FET:AO3401A", "AO3401A", SOT23, "C15127", (355, 45, 0), (
      {"1": "VBUS", "2": "VSYS", "3": "VBAT"})
 part("D1", "Device:D_Schottky", "B5819W", "Diode_SMD:D_SOD-123", "C8598", (355, 66, 0),
      (30.3, 9.7, 180), {"1": "VSYS", "2": "VBUS"})
-R("R8", "100k", R100K, "VBUS", G, (392, 40), (30.6, 16.4, 0))
+R("R8", "10k", R10K, "VBUS", G, (392, 40), (30.6, 16.4, 0))
 part("SW1", "Switch:SW_SPDT", "Power", "Button_Switch_THT:SW_Slide_SPDT_Angled_CK_OS102011MA1Q",
      "C&K OS102011MA1Q", (355, 84, 0), (31.9, 2.1, 180), {"1": "VSYS", "2": "LDO_EN", "3": None},
      hand=True)
@@ -167,7 +175,9 @@ R("R10", "220k", "C22961", "VBAT", "BATT_ADC", (392, 232), (62.0, 31.4, 0))
 R("R11", "100k", R100K, "BATT_ADC", G, (392, 240), (65.6, 31.4, 0))
 C("C12", "100nF", C100N, "BATT_ADC", G, (392, 248), (65.6, 33.2, 0))
 
-for i, (x, y) in enumerate([(17.3, 37.4), (69.0, 3.3), (69.0, 37.2)]):
+# M2 holes in the four corners, 3 mm in from each edge. H2/H3 sit beside the antenna: nylon screws there.
+HOLES = [(3.0, 3.0), (BOARD_W - 3.0, 3.0), (BOARD_W - 3.0, BOARD_H - 3.0), (3.0, BOARD_H - 3.0)]
+for i, (x, y) in enumerate(HOLES):
     part("H%d" % (i + 1), "Mechanical:MountingHole", "M2", "MountingHole:MountingHole_2.2mm_M2", "",
          (250 + 14 * i, 275, 0), (x, y, 0), {}, hand=True)
 
@@ -199,30 +209,51 @@ GND_VIAS = []
 # Final board placement (overrides the rough positions given above): ref -> (x, y, rotation)
 PLACE = {
     # row between the USB-C connector and the CH340C
-    "R20": (1.3, 6.9, 90), "R2": (14.6, 10.3, 0), "R1": (22.3, 9.9, 0), "C11": (17.2, 29.55, 0),
-    "U5": (22.5, 16.4, 180), "C9": (28.2, 17.0, 0), "R15": (28.2, 19.6, 0),
+    # buttons moved 3.15 mm right to clear the corner holes; USB-C and the power switch moved right with them
+    "SW3": (7.05, 4.66, 0), "SW4": (7.05, 31.24, 0), "J1": (20.6, 3.2, 180), "SW1": (34.0, 2.1, 180),
+    "R20": (1.3, 9.0, 90), "R2": (16.8, 10.3, 0), "R1": (24.4, 10.4, 0), "C11": (17.2, 29.55, 0),
+    "U6": (20.6, 10.4, 0), "U5": (22.5, 17.5, 180), "C9": (28.2, 17.3, 0), "R15": (28.2, 19.9, 0),
+    "D4": (29.5, 15.3, 0),
     # power path and regulator, under the power switch
-    "C1": (24.42, 6.9, 90), "D1": (29.2, 6.3, 180), "C4": (32.6, 6.9, 90), "U4": (35.8, 7.2, 0),
+    "C1": (27.9, 10.4, 90), "D1": (29.2, 6.3, 180), "C4": (32.6, 6.9, 270), "U4": (35.8, 7.2, 0),
     "C5": (38.95, 7.3, 90), "R9": (35.8, 9.9, 0), "Q1": (31.0, 10.7, 0), "R8": (30.9, 13.3, 180),
     # charger
     "U2": (35.4, 16.7, 90), "C2": (37.0, 11.8, 0), "R3": (34.3, 21.3, 0),
-    "R21": (13.7, 31.2, 0), "D2": (17.2, 31.2, 0), "R4": (20.7, 31.2, 0), "D3": (17.2, 32.9, 0),
-    "R5": (20.7, 32.9, 0), "H1": (20.0, 37.6, 0),
+    "R21": (17.2, 34.6, 0), "D2": (17.2, 31.2, 0), "R4": (20.7, 31.2, 0), "D3": (17.2, 32.9, 0),
+    "R5": (20.7, 32.9, 0),
     # SD card
     "J4": (30.5, 31.8, 0), "C10": (30.4, 22.1, 0), "R17": (21.8, 26.6, 90), "R18": (20.2, 26.6, 90),
     "R16": (39.25, 25.5, 90), "R19": (37.9, 21.3, 0),
     # debug header, auto-reset, module support parts
+    # C6/C7/C8/R12 shifted west so no copper sits inside the antenna strip (x > 65.7)
     "J5": (41.8, 4.4, 90), "Q3": (56.0, 3.0, 0), "Q4": (60.4, 3.0, 0), "R13": (55.9, 6.4, 0),
-    "R14": (59.6, 6.4, 0), "C8": (57.0, 8.3, 0), "R12": (60.6, 8.3, 0), "C7": (64.2, 8.3, 0),
-    "C6": (64.5, 6.2, 0),
+    "R14": (59.6, 6.4, 0), "C8": (56.6, 8.3, 0), "R12": (60.2, 8.3, 0), "C7": (63.65, 8.3, 0),
+    "C6": (63.5, 6.2, 0),
     # battery
-    "R6": (51.6, 33.2, 0), "C3": (55.1, 33.2, 0), "R7": (58.6, 33.2, 0), "R10": (62.1, 33.2, 0),
-    "R11": (65.6, 33.2, 0), "C12": (64.6, 36.4, 90),
+    # battery divider moved out of the antenna strip: R10/R11 into the gap between J4 and J2
+    "R6": (51.6, 33.2, 0), "C3": (55.1, 33.2, 0), "R7": (58.6, 33.2, 0), "C12": (62.1, 33.2, 0),
+    "R10": (39.5, 31.4, 270), "R11": (39.5, 34.9, 270),
 }
 for _p in PARTS:
     if _p["ref"] in PLACE:
         _p["pcb"] = PLACE[_p["ref"]]
 
-GND_VIAS = [(35.8, 7.2),                                                    # under the regulator
-            (34.5, 16.7), (35.4, 16.7), (36.3, 16.7),                      # TP4056 thermal pad
-            (57.46, 17.3), (56.06, 17.3), (57.46, 18.7), (56.06, 18.7)]    # module ground pad
+# Thermal / ground vias placed before routing. More GND stitching vias are added after routing by
+# gen_pcb.py wherever they fit (see stitch()).
+GND_VIAS = ([(35.8, 7.2)]                                                         # under the regulator
+            + [(x, y) for x in (34.5, 35.4, 36.3) for y in (15.9, 16.7, 17.5)]     # TP4056 thermal pad, 3x3
+            + [(x, y) for x in (55.36, 56.76, 58.16) for y in (16.6, 18.0, 19.4)]  # module ground pad, one per sub-pad
+            + [(57.46, 17.3), (56.06, 17.3), (57.46, 18.7), (56.06, 18.7)]        # and between the sub-pads
+            + [(35.5, 24.07)]                                                    # microSD shell pad (overlaps it)
+            + [(46.77, 9.6)])                                                    # module GND pin 15
+
+# GND pads that get their own via right beside them before routing (their ground otherwise tends to end up
+# on a cut-off piece of pour)
+GND_FANOUT = ["C10.2", "C11.2", "R8.2", "R11.2", "J4.6", "R9.2", "C2.2", "C9.2"]
+
+# Copper-free strip for the module antenna: both layers, full board height, from the antenna's start to the
+# right edge. No tracks, vias or pours inside; only the (copper-free) mounting holes H2/H3.
+ANT_X0 = 56.3 + 9.385
+
+# +3V3 feed from the regulator to the module is routed wide; the rest of the +3V3 net is 0.3 mm.
+TRUNKS = {"+3V3": (("U4", "5"), ("U1", "2"), 0.6)}

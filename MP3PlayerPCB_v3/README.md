@@ -16,29 +16,34 @@ Designed and checked in KiCad 10.0.3. **Not yet fabricated or tested on hardware
 
 - ERC: 0 violations.
 - DRC: 0 violations, 0 unconnected, 0 schematic-parity issues. The three silkscreen checks (`silk_overlap`, `silk_over_copper`, `silk_edge_clearance`) are switched off in the project, because reference text sits close to the hand-solder pads on a board this dense.
-- 2 layers, 1.6 mm, **72.0 x 40.5 mm** (v2 was 68.4 x 38.5, same 16:9 proportion). 0.15 mm clearance, 0.2 mm signal tracks, 0.3 mm power tracks, 0.6/0.3 mm vias, GND pours on both sides. All parts are on the top side.
+- 2 layers, 1.6 mm, **72.0 x 40.5 mm** (v2 was 68.4 x 38.5, same 16:9 proportion). 0.15 mm clearance, 0.2 mm signal tracks, 0.3 mm power tracks, 0.6/0.3 mm vias, GND pours on both sides (0.2 mm clearance, 0.2 mm minimum width). All parts are on the top side.
+- The regulator-to-module +3V3 feed is a 0.6 mm track; the rest of +3V3 is 0.3 mm.
+- GND: 3x3 thermal vias under the TP4056, a via in every sub-pad of the module's ground pad, and stitching vias placed by `gen_pcb.py` after routing wherever they fit (only ones the pour reaches on both layers are kept).
+- Antenna: a copper-free strip on both layers runs the full board height from where the antenna starts (x > 65.7 mm) to the right edge. No tracks, vias, pours or parts in it; only the copper-free mounting holes H2/H3.
 
-The board grew 3.6 x 2.0 mm over v2 to fit the charger, protection and USB bridge on one side. The enclosure needs rework for the new size and connector positions.
+The board grew 3.6 x 2.0 mm over v2 to fit the charger, protection and USB bridge on one side. The enclosure needs rework for the new size and connector positions. The corner mounting holes pushed SW3/SW4 3.15 mm right and J1/SW1 about 2 mm right compared with the first v3 layout.
 
 ## What's on the board
 
 | Ref | Part | Notes |
 |---|---|---|
-| U1 | ESP32-WROVER-E-N4R8 | Antenna overhangs nothing but sits at the right edge with a copper keep-out |
+| U1 | ESP32-WROVER-E-N4R8 | Antenna sits flush with the right edge, inside the full-height keep-out strip |
 | J1 | USB-C (HRO TYPE-C-31-M-12) | Top edge. Charging and flashing. 5.1k on CC1/CC2 |
+| U6 | USBLC6-2SC6 | ESD protection on D+/D- (and VBUS), between J1 and the CH340C |
+| D4 | SMF5.0A TVS | Clamps VBUS hot-plug overshoot; the TP4056 is rated 8 V absolute maximum |
 | U5 | CH340C | USB-UART, runs from 3V3. Q3/Q4 give esptool auto-reset, so no BOOT button is needed |
 | U2 | TP4056 | Charger, R3 = 2k gives about 580 mA. Red LED = charging, green = full |
 | U3, Q2 | DW01A + FS8205A | Over-charge, over-discharge and short-circuit protection for the cell |
-| Q1, D1 | AO3401A + B5819W | Power path: runs from USB when plugged in, from the cell otherwise |
+| Q1, D1 | AO3401A + B5819W | Power path: runs from USB when plugged in, from the cell otherwise. R8 (10k) pulls Q1's gate low when USB is absent |
 | SW1 | C&K OS102011MA1Q slide switch | Switches the regulator's enable pin, so the cell charges with the player off |
 | U4 | AP2112K-3.3 | 600 mA LDO |
-| J2 | JST-PH 2-pin, side entry | Bottom edge. **Pin 1 (marked +) is battery positive. Check your cell's lead polarity; it is not standardised.** |
+| J2 | Two plated solder holes (0.7 mm drill) for the battery leads, no connector | Bottom edge. **Pin 1 (square pad, marked +) is battery positive.** Solder the cell's red lead there and black to the round pad; add strain relief (glue or a tie) since there is no plug. |
 | J4 | microSD (Hirose DM3AT) | Bottom edge, wired for SPI |
 | J3 | GC9A01 display header, 1x7 | Same footprint as v2; fit a socket to keep the display pluggable |
 | SW2 | Alps EC11E encoder with switch | Volume / scroll, push = play/pause |
 | SW3 / SW4 | 6x6 tact, 13 mm | Next / Prev |
-| J5 | 2x5 2.54 mm header | UART + JTAG, see below |
-| H1-H3 | M2 holes | H2 and H3 are near the antenna: use nylon screws there |
+| J5 | 2x5 2.54 mm header | UART + JTAG, see below. **It sits under the display board** (see the note under the J5 table) |
+| H1-H4 | M2 holes | One per corner, 3 mm in from each edge. H2 (top right) and H3 (bottom right) are beside the antenna: use nylon screws there |
 
 ## Pin map
 
@@ -69,6 +74,8 @@ Looking at the top of the board, pin 1 is the square pad (bottom left):
 
 The ESP32 has no SWD; its debug port is JTAG, which is what these pins are (use an ESP-Prog or FT2232 adapter). The same labels are on the back silkscreen. An external UART adapter on RX overrides the CH340C through R15 (470R). Shorting EN or IO0 to the GND pin gives a manual reset or boot-mode entry.
 
+**Clearance:** the display board covers roughly x 15-61 mm of the main board, about 7 mm up, and J5 is inside that area. A standard pin header is about 8.5 mm tall, so it does not fit under the display, and a probe cannot be plugged in from the top while the display is fitted. Either solder the header on the **bottom** side (the holes and the back-silkscreen labels are the same; that is why the labels are on the back), or leave it unpopulated and use it only with the display unplugged. Check SW1 and the JST plug against your display's actual standoff height too.
+
 ## Flashing
 
 Plug in USB-C, switch the player on, and upload at up to 921600 baud. The CH340C only runs when the switch is on, because it is powered from 3V3.
@@ -79,11 +86,13 @@ Plug in USB-C, switch the player on, and upload at up to 921600 baud. The CH340C
 
 Check these before paying:
 
-- **Part rotations** in JLCPCB's placement preview. KiCad and JLCPCB disagree on the zero angle of some packages (SOT-23, SOIC, the USB-C and microSD connectors).
-- **LCSC numbers and stock.** I confirmed C529587 (module), C351410 (DW01A), C114218 (microSD) and C295747 (JST) against LCSC listings. The rest are from memory of JLCPCB's common parts and were not looked up.
-- **FS8205A (Q2, C16052)**: one listing shows it as discontinued at LCSC. Any TSSOP-8 8205A with the pinout D, S1, S1, G1, G2, S2, S2, D works; I could not confirm that pinout against a manufacturer datasheet, so compare it with the datasheet of the part you order.
+- **Part rotations** in JLCPCB's placement preview. KiCad and JLCPCB disagree on the zero angle of some packages. `gen_fab.py` already adds the usual corrections to `cpl_jlcpcb.csv` for SOT-23/-5/-6 (+180), SOIC and TSSOP (+270) and the USB-C connector (+180); these come from KiBot's published table and have not been checked against a JLCPCB preview. U1, J4 and the diodes/LEDs are exported unchanged (J2 is hand-soldered wires, not placed). Check pin 1 / polarity of every one of them in the preview.
+- **LCSC numbers and stock.** Every LCSC number in the BOM has been matched to the intended part and package on its LCSC listing. Stock and Basic/Extended status were not checked (the module, C529587, is Extended).
+- **FS8205A (Q2, C16052)**: one listing shows it as discontinued at LCSC, so check stock. The board's pinout (1 D, 2-3 S1, 4 G1, 5 G2, 6-7 S2, 8 D) matches Fortune's FS8205A datasheet (rev 1.2, TSSOP-8). If you substitute another 8205A, it must be TSSOP-8 with that same pinout; parts with the same name also exist in SOT-23-6.
 - **Charge current**: 580 mA suits cells of about 600 mAh and up. For a smaller cell raise R3 (3k = 400 mA, 5k = 250 mA).
 - The cell's ground goes through Q2, so never connect battery negative straight to board GND.
+- There is no reverse-polarity protection on J2. A cell plugged in backwards will damage the charger.
+- If the board is dead on battery right after the cell is first connected, plug in USB once: a DW01A can start up latched off until it sees a charger.
 
 ## Regenerating
 
@@ -96,5 +105,11 @@ python scripts/gen_fab.py                                      # fab/ outputs
 ```
 
 `scripts/route.py` is a small grid autorouter with rip-up and retry written for this board. Editing the board by hand in KiCad is fine, but running the scripts again overwrites it.
+
+A few things the scripts do that are easy to miss when changing the design:
+
+- The USB-C footprint alternates D+/D- (B6, A7, A6, B7), so `gen_pcb.py` draws fixed jumper loops for them (D+ just below the pad row, D- just above it) and the router treats each pair as joined.
+- `TRUNKS` in `design.py` routes the regulator-to-module +3V3 connection at 0.6 mm.
+- After routing, `gen_pcb.py` adds GND stitching vias wherever they fit, then a repair pass adds a via to any piece of pour that is cut off from the main ground. `GND_FANOUT` lists pads that get a via beside them before routing because the routing kept cutting their ground off. If DRC reports an unconnected GND item after a change, add that pad to `GND_FANOUT`, or try another router via cost (`ROUTE_VIA_COST=30 python scripts/route.py`; the default is 40).
 
 The ESP32-WROVER-E footprint is from Espressif's `kicad-libraries`; its 3D model here is a simple block stand-in.

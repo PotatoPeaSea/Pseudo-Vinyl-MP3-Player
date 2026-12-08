@@ -3,6 +3,7 @@
 Run with any Python 3 after the board is final:  python scripts/gen_fab.py
 """
 import csv
+import math
 import os
 import shutil
 import subprocess
@@ -34,19 +35,53 @@ def module_model():
 
 
 def bom():
-    groups = {}
+    """bom_jlcpcb.csv: only the parts JLCPCB places (matches cpl_jlcpcb.csv).
+    bom_hand_solder.csv: everything marked hand=True, for buying and fitting yourself."""
+    groups = {True: {}, False: {}}
     for p in D.PARTS:
         if p["ref"].startswith("H"):
             continue
         lcsc = p["lcsc"] if p["lcsc"].startswith("C") and p["lcsc"][1:].isdigit() else ""
         key = (p["value"], p["fp"].split(":")[1], lcsc, "" if lcsc else p["lcsc"])
-        groups.setdefault(key, []).append(p["ref"])
-    with open(os.path.join(FAB, "bom_jlcpcb.csv"), "w", newline="", encoding="utf8") as f:
-        w = csv.writer(f)
-        w.writerow(["Comment", "Designator", "Footprint", "LCSC Part #", "Note"])
-        for (value, fp, lcsc, mpn), refs in sorted(groups.items(), key=lambda kv: kv[1][0]):
-            note = "" if lcsc else ("hand-solder: " + mpn if mpn else "hand-solder")
-            w.writerow([value, ",".join(refs), fp, lcsc, note])
+        groups[p["hand"]].setdefault(key, []).append(p["ref"])
+    for hand, name in ((False, "bom_jlcpcb.csv"), (True, "bom_hand_solder.csv")):
+        with open(os.path.join(FAB, name), "w", newline="", encoding="utf8") as f:
+            w = csv.writer(f)
+            w.writerow(["Comment", "Designator", "Footprint", "LCSC Part #", "Note"])
+            for (value, fp, lcsc, mpn), refs in sorted(groups[hand].items(), key=lambda kv: kv[1][0]):
+                note = "" if lcsc else ("hand-solder: " + mpn if mpn else "hand-solder")
+                w.writerow([value, ",".join(refs), fp, lcsc, note])
+
+
+# JLCPCB's zero-rotation differs from KiCad's for these footprint families (same table KiBot ships:
+# https://kibot.readthedocs.io/en/latest/notes_position.html). Degrees added to the KiCad angle for top-side parts.
+# Still confirm every polarised part in JLCPCB's placement preview before paying.
+# First matching prefix wins. SOT-23-5/-6 and TSSOP-8 corrected against JLCPCB's viewer on 2026-12-03 (KiBot's
+# values left U3/U4/U6 (C351410, C51118, C7519) and Q2 (C7419210) turned 90 degrees clockwise); SOT-23, SOIC and the
+# USB-C entries looked right there. The correction depends on JLCPCB's model for the exact part number.
+JLC_ROTATION = [("SOT-23-5", 270), ("SOT-23-6", 270), ("SOT-23", 180), ("SOIC-", 270), ("TSSOP-", 0),
+                ("USB_C_Receptacle_HRO_TYPE-C-31-M-12", 180)]
+
+
+# JLCPCB's part model origin differs from the KiCad footprint origin for these footprints: (dx, dy) in mm in the
+# footprint's own frame (KiCad, y down), added before rotation. ESP32-WROVER-E: our origin is the module body centre,
+# JLCPCB's model (C967023) is centred on the pads, which sit 3.18 mm away from the antenna end. Checked in
+# JLCPCB's placement viewer: without this the module lands 2.5 pad pitches towards the antenna.
+JLC_OFFSET = {"ESP32-WROVER-E": (0.0, 3.18)}
+
+
+def jlc_offset(fp_name, rot):
+    """Board-frame (dx, dy) to add to a part's position, y down."""
+    dx, dy = JLC_OFFSET.get(fp_name, (0.0, 0.0))
+    a = math.radians(rot)
+    return dx * math.cos(a) + dy * math.sin(a), -dx * math.sin(a) + dy * math.cos(a)
+
+
+def jlc_rotation(fp_name, rot):
+    for prefix, add in JLC_ROTATION:
+        if fp_name.startswith(prefix):
+            return (rot + add) % 360
+    return rot
 
 
 def positions():
@@ -54,6 +89,7 @@ def positions():
     subprocess.run([CLI, "pcb", "export", "pos", "--format", "csv", "--units", "mm", "--side", "front",
                     "--exclude-dnp", "-o", tmp, PCB], check=True, capture_output=True)
     hand = {p["ref"] for p in D.PARTS if p["hand"]}
+    fpname = {p["ref"]: p["fp"].split(":")[1] for p in D.PARTS}
     rows = list(csv.DictReader(open(tmp, encoding="utf8")))
     os.remove(tmp)
     with open(os.path.join(FAB, "cpl_jlcpcb.csv"), "w", newline="", encoding="utf8") as f:
@@ -62,7 +98,11 @@ def positions():
         for r in rows:
             if r["Ref"] in hand:
                 continue
-            w.writerow([r["Ref"], r["PosX"] + "mm", r["PosY"] + "mm", "Top", r["Rot"]])
+            fpn = fpname.get(r["Ref"], "")
+            rot = jlc_rotation(fpn, float(r["Rot"]))
+            dx, dy = jlc_offset(fpn, float(r["Rot"]))
+            x, y = float(r["PosX"]) + dx, float(r["PosY"]) - dy    # the pos file's Y axis points up
+            w.writerow([r["Ref"], "%.6fmm" % x, "%.6fmm" % y, "Top", "%.6f" % rot])
 
 
 def gerbers():

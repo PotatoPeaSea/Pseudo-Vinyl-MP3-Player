@@ -171,7 +171,7 @@ class Sheet:
                ["exclude_from_sim", "no"], ["in_bom", "no" if lib_id.startswith("Mechanical:") else "yes"],
                ["on_board", "yes"], ["dnp", "no"], ["uuid", uid(tag or ref)]]
         lp = {p[1]: p for p in findall(ls, "property")}
-        two_pin = lib_id in ("Device:R", "Device:C", "Device:LED", "Device:D_Schottky")
+        two_pin = lib_id in ("Device:R", "Device:C", "Device:LED", "Device:D_Schottky", "Device:D_Zener")
         for key, val in (("Reference", ref), ("Value", value)):
             at = find(lp[key], "at")
             if lib_id.startswith("power:"):

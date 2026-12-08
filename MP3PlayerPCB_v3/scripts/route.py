@@ -20,7 +20,7 @@ HW_SIG = 0.1                 # half width of a signal track (0.2 mm)
 W_SIG, W_PWR = 0.2, 0.3
 VIA_R = 0.3
 EDGE = 0.45                  # keep track centres this far from the board edge
-VIA_COST = 40.0
+VIA_COST = float(os.environ.get("ROUTE_VIA_COST", "40"))
 BLOCK = -1
 PROTECTED = ("+3V3", "/VBUS", "/VBAT", "/VSYS", "/BAT_N")
 
@@ -308,6 +308,25 @@ class Router:
         for i, p in enumerate(data["pads"]):
             if p["net"] and i in self.padcells:
                 self.bynet.setdefault(p["net"], []).append(i)
+        # fixed copper (e.g. USB-C D+/D- jumpers): stamp it, and treat its pads as one already-joined group
+        self.group = {}
+        self.fixcells = {}
+        idx = {(p["ref"], p["num"]): i for i, p in enumerate(data["pads"])}
+        for g in data.get("fixed", []):
+            members = [idx[tuple(rn)] for rn in g["pads"]]
+            net = self.netid[g["net"]]
+            cells = []
+            for sg in g["segs"]:
+                stamp_seg(self.occ0, sg["layer"], sg["x1"], sg["y1"], sg["x2"], sg["y2"],
+                          sg["w"] / 2 + CLEAR + HW_SIG, net, G)
+                n = int(round(max(abs(sg["x2"] - sg["x1"]), abs(sg["y2"] - sg["y1"])) / G))
+                for k in range(n + 1):
+                    t = k / max(n, 1)
+                    cells.append((sg["layer"], int(round((sg["x1"] + t * (sg["x2"] - sg["x1"])) / G)),
+                                  int(round((sg["y1"] + t * (sg["y2"] - sg["y1"])) / G))))
+            for m in members:
+                self.group[m] = members
+                self.fixcells[m] = cells
         self.rebuild()
 
     def base(self):
@@ -401,23 +420,43 @@ class Router:
         rad = 1 if pwr else 0
         width = W_PWR if pwr else W_SIG
         vrad = int(round((VIA_R - HW_SIG) / G))
+        # optional wide first connection (e.g. regulator -> module on +3V3); the rest of the net is normal width
+        trunk = d.get("trunks", {}).get(name) if not soft else None
+        tpads = None
+        if trunk:
+            idx = {(d["pads"][i]["ref"], d["pads"][i]["num"]): i for i in pads}
+            tpads = (idx[tuple(trunk[0])], idx[tuple(trunk[1])])
+            base_rad, base_width = rad, width
+            width = trunk[2]
+            rad = int(round((width / 2 - HW_SIG) / G))
         lcost = np.array([1.0, 1.0], np.float64)
         plane, nx = self.plane, self.nx
         target = self.target
         cx = np.array([d["pads"][i]["x"] for i in pads])
         cy = np.array([d["pads"][i]["y"] for i in pads])
         start = int(np.argmin((cx - cx.mean()) ** 2 + (cy - cy.mean()) ** 2))
-        connected = {pads[start]}
+        if tpads:
+            start = pads.index(tpads[0])
+        connected = set()
         src = set()
-        for L in self.padcells[pads[start]][0]:
-            for ix, iy in self.padcells[pads[start]][1]:
+
+        def join(i):
+            for m in self.group.get(i, [i]):
+                connected.add(m)
+                for L in self.padcells[m][0]:
+                    for ix, iy in self.padcells[m][1]:
+                        src.add(L * plane + iy * nx + ix)
+            for L, ix, iy in self.fixcells.get(i, []):
                 src.add(L * plane + iy * nx + ix)
-        remaining = [i for i in pads if i != pads[start]]
+        join(pads[start])
+        remaining = [i for i in pads if i not in connected]
         segs, vias, fails, used = [], [], [], []
         while remaining:
             target[:] = 0
             boxes, owner = [], {}
-            for i in remaining:
+            if tpads and len(connected) > 1:
+                rad, width = base_rad, base_width
+            for i in ([tpads[1]] if tpads and len(connected) == 1 else remaining):
                 layers, cells = self.padcells[i]
                 xs = [c[0] for c in cells]
                 ys = [c[1] for c in cells]
@@ -448,8 +487,8 @@ class Router:
                 path.append((L, rem % nx, rem // nx))
                 c = int(self.par[c])
             hit = owner[path[0]]
-            connected.add(hit)
-            remaining = [i for i in remaining if i != hit]
+            join(hit)
+            remaining = [i for i in remaining if i not in connected]
             path.reverse()
             used.extend(path)
             runs, cur = [], [path[0]]
@@ -478,9 +517,6 @@ class Router:
                     sy = (b[1] > a[1]) - (b[1] < a[1])
                     for k in range(n + 1):
                         src.add(L * plane + (a[1] + sy * k) * nx + a[0] + sx * k)
-            for L in self.padcells[hit][0]:
-                for ix, iy in self.padcells[hit][1]:
-                    src.add(L * plane + iy * nx + ix)
         return segs, vias, fails, used
 
     def route_net(self, name, partial=False):

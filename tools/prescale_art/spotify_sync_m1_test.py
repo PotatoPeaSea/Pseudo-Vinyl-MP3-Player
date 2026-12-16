@@ -4,7 +4,7 @@ Throwaway M1 smoke test — run from tools/prescale_art/:
 
     python spotify_sync_m1_test.py
 
-Requires SPOTIFY_CLIENT_ID to be set in spotify_sync/spotify_config.py first.
+Requires a Client ID in spotify_sync/spotify_client_id.txt first.
 
 Verifies:
   1. Browser login works and returns a client.
@@ -21,7 +21,7 @@ from spotify_sync import spotify_auth, spotify_client, spotify_config
 
 def main():
     if not spotify_config.is_client_id_configured():
-        print("ERROR: set SPOTIFY_CLIENT_ID in spotify_sync/spotify_config.py first.")
+        print("ERROR: put your Client ID in spotify_sync/spotify_client_id.txt first.")
         return 1
 
     print(f"Token cache: {spotify_config.token_cache_path()}")

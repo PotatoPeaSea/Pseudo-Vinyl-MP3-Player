@@ -142,8 +142,8 @@ def login(on_status=None):
     """
     if not cfg.is_client_id_configured():
         raise SpotifyAuthError(
-            "No Spotify Client ID configured. See spotify_config.py "
-            "(SPOTIFY_CLIENT_ID) for setup instructions."
+            "No Spotify Client ID configured. Put it in "
+            "spotify_sync/spotify_client_id.txt (see spotify_config.py)."
         )
 
     def _status(msg):

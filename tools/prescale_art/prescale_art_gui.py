@@ -160,25 +160,31 @@ class PseudoVinylConverter:
         notebook.add(art_tab, text="  Album Art  ")
         self._build_art_tab(art_tab)
 
-        # Spotify Sync tab — imported lazily to break the circular import
-        # (spotify_sync_gui imports the palette/fonts from this module). If the
-        # optional deps aren't installed, the tab degrades to a message rather
-        # than breaking the whole app.
-        try:
-            from spotify_sync_gui import SpotifySyncTab
-            self.spotify_tab = SpotifySyncTab(notebook, self.root)
-            notebook.add(self.spotify_tab.frame, text="  Spotify Sync  ")
-        except Exception as e:
-            err_tab = tk.Frame(notebook, bg=C["bg"])
-            tk.Label(
-                err_tab,
-                text=f"Spotify Sync unavailable:\n{e}\n\n"
-                     f"Install the extra dependencies:\n"
-                     f"  pip install -r requirements.txt",
-                bg=C["bg"], fg=C["error"], font=(FONT_FAMILY, 10),
-                justify="left", padx=20, pady=20,
-            ).pack(anchor="w")
-            notebook.add(err_tab, text="  Spotify Sync  ")
+        # Sync tabs — imported lazily to break the circular import (the sync
+        # GUIs import the palette/fonts from this module). If the optional
+        # deps aren't installed, a tab degrades to a message rather than
+        # breaking the whole app.
+        self.sync_tabs = {}
+        for label, module, cls in (
+            ("YouTube Music Sync", "ytmusic_sync_gui", "YTMusicSyncTab"),
+            ("Spotify Sync", "spotify_sync_gui", "SpotifySyncTab"),
+        ):
+            try:
+                tab_cls = getattr(__import__(module), cls)
+                tab = tab_cls(notebook, self.root)
+                self.sync_tabs[label] = tab
+                notebook.add(tab.frame, text=f"  {label}  ")
+            except Exception as e:
+                err_tab = tk.Frame(notebook, bg=C["bg"])
+                tk.Label(
+                    err_tab,
+                    text=f"{label} unavailable:\n{e}\n\n"
+                         f"Install the extra dependencies:\n"
+                         f"  pip install -r requirements.txt",
+                    bg=C["bg"], fg=C["error"], font=(FONT_FAMILY, 10),
+                    justify="left", padx=20, pady=20,
+                ).pack(anchor="w")
+                notebook.add(err_tab, text=f"  {label}  ")
 
     def _style_notebook(self):
         style = ttk.Style()

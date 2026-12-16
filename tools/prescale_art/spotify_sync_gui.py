@@ -28,7 +28,19 @@ from spotify_sync.youtube_download import FfmpegMissingError
 
 
 class SpotifySyncTab:
-    """Builds and drives the 'Spotify Sync' notebook tab."""
+    """
+    Builds and drives the 'Spotify Sync' notebook tab.
+
+    Also the base for other playlist sources (see ytmusic_sync_gui.py): a
+    subclass overrides the header text, _build_source_controls,
+    _init_source, _set_source_controls_enabled, _load_worker and _run_sync.
+    """
+
+    TITLE = "Spotify Sync"
+    SUBTITLE = "Link Spotify, pick playlists, and press to assemble SD-ready folders."
+    PLACEHOLDER = "Link Spotify and load your playlists to choose what to sync."
+    EMPTY_TEXT = "No playlists found on this account."
+    LOAD_LABEL = "Load My Playlists"
 
     def __init__(self, parent, root):
         """
@@ -47,7 +59,20 @@ class SpotifySyncTab:
         self.cancel_requested = False
 
         self._build_ui()
+        self._init_source()
+
+    # ── Source hooks (overridden by other sources) ───────────────────────
+
+    def _init_source(self):
         self._refresh_link_state()
+
+    def _set_source_controls_enabled(self, enabled):
+        state = "normal" if enabled else "disabled"
+        self.link_btn.configure(state=state)
+        self.load_btn.configure(state=state)
+
+    def _run_sync(self, selected, output, **callbacks):
+        return sync_pipeline.sync_playlists(self.sp, selected, output, **callbacks)
 
     # ── UI construction ──────────────────────────────────────────────────
 
@@ -55,17 +80,20 @@ class SpotifySyncTab:
         f = self.frame
 
         tk.Label(
-            f, text="Spotify Sync",
+            f, text=self.TITLE,
             font=(FONT_FAMILY, 15, "bold italic"),
             bg=C["bg"], fg=C["accent"],
         ).pack(anchor="w")
         tk.Label(
-            f, text="Link Spotify, pick playlists, and press to assemble "
-                    "SD-ready folders.",
+            f, text=self.SUBTITLE,
             font=(FONT_FAMILY, 9, "italic"),
             bg=C["bg"], fg=C["text_dim"],
         ).pack(anchor="w", pady=(0, 10))
 
+        self._build_source_controls(f)
+        self._build_common_ui(f)
+
+    def _build_source_controls(self, f):
         # ── Link row ─────────────────────────────────────────────────────
         link_row = tk.Frame(f, bg=C["bg"])
         link_row.pack(fill="x", pady=(0, 8))
@@ -98,6 +126,7 @@ class SpotifySyncTab:
         )
         self.load_btn.pack(anchor="w", pady=(0, 8))
 
+    def _build_common_ui(self, f):
         # ── Scrollable playlist checklist ────────────────────────────────
         list_border = tk.Frame(f, bg=C["border"], bd=2, relief="sunken")
         list_border.pack(fill="both", expand=True)
@@ -129,7 +158,7 @@ class SpotifySyncTab:
         )
         self._placeholder = tk.Label(
             self.list_inner,
-            text="Link Spotify and load your playlists to choose what to sync.",
+            text=self.PLACEHOLDER,
             font=(FONT_FAMILY, 9, "italic"),
             bg=C["surface"], fg=C["text_dim"], pady=16,
         )
@@ -310,7 +339,7 @@ class SpotifySyncTab:
 
         if not playlists:
             tk.Label(
-                self.list_inner, text="No playlists found on this account.",
+                self.list_inner, text=self.EMPTY_TEXT,
                 font=(FONT_FAMILY, 9, "italic"),
                 bg=C["surface"], fg=C["text_dim"], pady=16,
             ).pack()
@@ -324,7 +353,10 @@ class SpotifySyncTab:
 
             cb = tk.Checkbutton(
                 row, variable=var, bg=C["surface"], activebackground=C["surface"],
-                selectcolor=C["drop_bg"], highlightthickness=0, bd=0,
+                # Cream box + dark tick: the old near-black box hid the
+                # (also dark) check mark, so checked/unchecked looked the same.
+                selectcolor=C["text"], fg=C["text_dark"],
+                activeforeground=C["text_dark"], highlightthickness=0, bd=0,
             )
             cb.pack(side="left")
             tk.Label(
@@ -346,7 +378,7 @@ class SpotifySyncTab:
                     bg=C["surface"], fg=C["warning"],
                 ).pack(side="right", padx=(0, 10))
 
-        self.load_btn.configure(state="normal", text="Load My Playlists")
+        self.load_btn.configure(state="normal", text=self.LOAD_LABEL)
         self._update_selection_state()
 
     # ── Selection / cap enforcement ──────────────────────────────────────
@@ -407,8 +439,7 @@ class SpotifySyncTab:
         self.start_btn.configure(
             text="■  Stop the Press  ■", bg=C["error"], fg=C["text"]
         )
-        self.link_btn.configure(state="disabled")
-        self.load_btn.configure(state="disabled")
+        self._set_source_controls_enabled(False)
 
         threading.Thread(
             target=self._sync_worker, args=(selected, output), daemon=True
@@ -425,8 +456,8 @@ class SpotifySyncTab:
             self._set_progress(base + within, label)
 
         try:
-            summary = sync_pipeline.sync_playlists(
-                self.sp, selected, output,
+            summary = self._run_sync(
+                selected, output,
                 on_track_progress=on_track_progress,
                 on_log=lambda m: self._log_ts(*self._tag_for(m)),
                 is_cancelled=lambda: self.cancel_requested,
@@ -461,8 +492,7 @@ class SpotifySyncTab:
             text="♫  Press to Cut the Record  ♫",
             bg=C["accent"], fg=C["text_dark"],
         )
-        self.link_btn.configure(state="normal")
-        self.load_btn.configure(state="normal")
+        self._set_source_controls_enabled(True)
 
         if summary is not None:
             self._set_progress(1.0, "Done.")

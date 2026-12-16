@@ -680,3 +680,20 @@ Memory-relevant differences (build-verified only, not yet on hardware):
 - The serial console and the touch bus share GPIO 1/3, so **heap logs stop
   once `Input::init()` runs** (the last step before task spawn). Runtime
   heap telemetry needs the `esp32cam-debug` build (touch off).
+
+---
+
+## Board variant: PCB v3, ESP32-WROVER-E (`pcbv3` environment, 2026-12-15)
+
+Same module family as the hand-wired WROVER above, so its heap figures should
+carry over. **Build-verified only, nothing here has run on a v3 board yet.**
+Pins are in `firmware/src/board/board_pcb_v3.h`.
+
+- Static RAM **54,196 bytes (16.5%)**, flash 1,643,113 (52.2%).
+- SD is back on SPI (`SD.h`, HSPI host, 20MHz with a 4MHz retry), as on the
+  2026-07-23 WROVER wiring that mounted and listed a card. SPI reads are
+  CPU-polled in the audio task, where SDMMC used DMA. At 320kbps that is
+  about 40KB/s, so it should cost little, but watch for `[BT] underrun`.
+- The encoder now counts clicks in its interrupt. The old WROVER code cleared
+  the count on every 5ms poll and needed 2 steps within one poll, so a slow
+  turn could be missed.

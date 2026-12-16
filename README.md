@@ -18,8 +18,8 @@ A portable, battery-powered MP3 player built on the **ESP32-WROVER N4R8** that s
 - **Bluetooth Audio** — Streams to wireless earbuds/speakers via A2DP, with on-device scanning, pairing, and auto-reconnect. Bluetooth is the only output — there is no wired jack.
 - **Circular Display** — 1.28" GC9A01 240×240 IPS round screen
 - **Vinyl Spin Animation** — Album art spins like a vinyl record during playback at a true 60fps, with a progress ring around the display edge and a drop-shadowed title for legibility over any art color
-- **Physical Controls** — 3 buttons (play/pause, next, previous) + rotary encoder (volume/scroll)
-- **Shuffle & Repeat** — Normal / Shuffle / Repeat All / Repeat One, cycled via encoder push
+- **Physical Controls** — rotary encoder (volume/scroll, push = play/pause and select) + Next and Previous buttons
+- **Shuffle & Repeat** — Normal / Shuffle / Repeat All / Repeat One, cycled by holding Next
 - **SD Card Storage** — Recursively scans a FAT32 SD card for MP3s; the library and playlist list load automatically at boot, before any speaker connects
 - **Folder Playlists** — Top-level SD card folders are selectable playlists, alongside an always-available "All Songs" library
 - **Persistent Settings** — Volume and paired Bluetooth device survive power cycles (NVS)
@@ -43,9 +43,9 @@ A portable, battery-powered MP3 player built on the **ESP32-WROVER N4R8** that s
 |---|---|---|
 | MCU | ESP32-WROVER N4R8 (4MB flash, 8MB PSRAM) | — |
 | Display | GC9A01 1.28" Round IPS, 240×240 | SPI (GPIO-matrix routed) |
-| Storage | SPI SD card reader, FAT32 | SPI (HSPI) |
-| Encoder | KY-040 rotary encoder | GPIO |
-| Buttons | 3× tactile switches | GPIO |
+| Storage | microSD socket, FAT32 | SPI (HSPI) |
+| Encoder | EC11 rotary encoder with push switch | GPIO |
+| Buttons | 2× tactile switches (Next, Previous) | GPIO |
 | Battery | 3.7V LiPo + TP4056 USB-C charger | — |
 
 ### Enclosure and PCB
@@ -57,7 +57,7 @@ The enclosure is a three-part 3D print designed in Fusion 360: a case, a lid wit
   <img src="docs/images/enclosure-top.png" alt="Top view: two triangular buttons and a centre hole beside the round display window" width="420">
 </p>
 
-The custom PCB is designed in KiCad 10. **[`MP3PlayerPCB_v2/`](MP3PlayerPCB_v2/)** is the current board: an AI-Thinker ESP32-CAM carrier with the GC9A01 display, a PCF8574 input expander for the encoder and buttons, and an AP2112K 3.3 V regulator, fully routed on 2 layers (68.4 x 38.5 mm). See its [README](MP3PlayerPCB_v2/README.md) for the pin map, verification results and enclosure fit notes.
+The custom PCB is designed in KiCad 10. **[`MP3PlayerPCB_v2/`](MP3PlayerPCB_v2/)** is the previous board: an AI-Thinker ESP32-CAM carrier with the GC9A01 display, a PCF8574 input expander for the encoder and buttons, and an AP2112K 3.3 V regulator, fully routed on 2 layers (68.4 x 38.5 mm). See its [README](MP3PlayerPCB_v2/README.md) for the pin map, verification results and enclosure fit notes.
 
 <p align="center">
   <img src="MP3PlayerPCB_v2/renders/iso_board.png" alt="3D render of the v2 PCB, isometric view" width="640">
@@ -71,7 +71,7 @@ The custom PCB is designed in KiCad 10. **[`MP3PlayerPCB_v2/`](MP3PlayerPCB_v2/)
   <img src="MP3PlayerPCB_v2/renders/schematic.png" alt="KiCad schematic of the v2 main board" width="860">
 </p>
 
-**[`MP3PlayerPCB_v3/`](MP3PlayerPCB_v3/)** is the next board, designed but not yet fabricated: a bare ESP32-WROVER-E-N4R8 module with on-board USB-C charging, cell protection, a CH340C USB-UART bridge with auto-reset, a microSD socket and a UART/JTAG debug header (72.0 x 40.5 mm). Its [README](MP3PlayerPCB_v3/README.md) lists the pin changes the firmware needs.
+**[`MP3PlayerPCB_v3/`](MP3PlayerPCB_v3/)** is the board the firmware targets (fabricated, not yet tested): a bare ESP32-WROVER-E-N4R8 module with on-board USB-C charging, cell protection, a CH340C USB-UART bridge with auto-reset, a microSD socket and a UART/JTAG debug header (72.0 x 40.5 mm). Its [README](MP3PlayerPCB_v3/README.md) has the pin map and the bring-up steps.
 
 The earlier v1 project ([`MP3PlayerPCB/`](MP3PlayerPCB/)) is kept for reference. Its schematic covers the MCU module, the GC9A01 display connector, the next/previous buttons and rotary encoder, and on-board TP4056 LiPo charging with charge and standby LEDs; v2 moves charging to an off-board TP4056 module.
 
@@ -81,22 +81,22 @@ The earlier v1 project ([`MP3PlayerPCB/`](MP3PlayerPCB/)) is kept for reference.
 
 ### Wiring
 
-**[`firmware/src/config.h`](firmware/src/config.h) is the source of truth for pins** — it's updated in lockstep with the firmware. [PRD §5](docs/PRD.md) still documents the original WROOM-32 prototype wiring and has not been updated for the WROVER pin move below; treat it as historical background, not a wiring reference.
+**The board headers in [`firmware/src/board/`](firmware/src/board/) are the source of truth for pins**; the PlatformIO environment picks one. The table below is PCB v3 (`board_pcb_v3.h`). The ESP32-CAM touch variant is in [`docs/ESP32CAM_TOUCH.md`](docs/ESP32CAM_TOUCH.md). [PRD §5](docs/PRD.md) still documents the original WROOM-32 prototype wiring and has not been updated for the WROVER pin move below; treat it as historical background, not a wiring reference.
 
 | Peripheral | Pins |
 |---|---|
 | Display | MOSI 23, SCLK 19, CS 22, DC 21, RST 27 |
-| SD card (SDMMC, 1-bit) | CLK 14, CMD 15, D0 2 |
-| Encoder | CLK 32, DT 33, SW 5 |
-| Buttons | Play 13, Next 18, Prev 4 |
-| Battery sense | GPIO 34 (ADC1) |
+| SD card (SPI) | SCK 18, MOSI 4, MISO 25, CS 5 |
+| Encoder | A 32, B 33, push 26 |
+| Buttons | Next 34, Prev 35 |
+| Battery sense | GPIO 36 (ADC1), 220k/100k divider |
 
 Wiring rules worth knowing (all enforced by this pin map):
 
 1. **GPIO 16/17 are reserved for PSRAM** (CS/CLK) on the WROVER and can't be used for anything else.
-2. **SD card uses the SDMMC peripheral, not SPI.** On classic ESP32 its CLK/CMD/D0 pins are fixed in the IOMUX (not GPIO-matrix routable), so 14/15/2 aren't a preference — they're the only usable values in 1-bit mode. This also means GPIO 12 (SDMMC's D2 in 4-bit mode) is untouched: nothing drives it, so its old boot-strap risk (a pull-up there selects 1.8V flash voltage and bricks the board) no longer applies.
+2. **SD card is on its own SPI host (HSPI)**, because TFT_eSPI uses VSPI. The socket is not on the SDMMC pins, so `SD_MMC` cannot be used on this board. GPIO 12 stays free for JTAG: a pull-up there at boot selects 1.8V flash voltage and the board will not start.
 3. **Battery sense must be on ADC1** (GPIO 32–39). ADC2 is unusable while Bluetooth is running.
-4. **Display is on its own SPI bus**, GPIO-matrix routed (no IOMUX-native pins were free) — if the panel tears or shows garbage, drop `SPI_FREQUENCY` from 40MHz to 27MHz before suspecting anything else. It no longer shares a bus with SD (SD is now SDMMC, a separate peripheral entirely), so display refresh never contends with audio streaming from the card.
+4. **Display is on its own SPI bus**, GPIO-matrix routed (no IOMUX-native pins were free) — if the panel tears or shows garbage, drop `SPI_FREQUENCY` from 40MHz to 27MHz before suspecting anything else. It does not share a bus with the SD card, so display refresh never contends with audio streaming from the card. `TFT_MISO` must be an unused pin (GPIO 2), never -1: -1 turns SCLK into an input and the panel stays blank.
 
 ---
 
@@ -107,12 +107,13 @@ Wiring rules worth knowing (all enforced by this pin map):
 ```
 firmware/src/
 ├── main.cpp                  # Boot sequence + FreeRTOS tasks + input routing
-├── config.h                  # All pins, buffer sizes, tunables
+├── config.h                  # Shared buffer sizes and tunables; includes the board header
+├── board/                    # Pins and features per board (PCB v3, ESP32-CAM)
 ├── audio/audio_manager.*     # MP3 decode (helix), playlist, output routing
 ├── bluetooth/bt_manager.*    # A2DP source, discovery, PCM ring buffer, NVS
 ├── display/display_manager.* # TFT_eSPI + LVGL glue, draw buffers
 ├── display/ui_manager.*      # All LVGL screens, virtual keypad, album art
-├── input/input_manager.*     # Debounced buttons + quadrature encoder ISR
+├── input/                    # Event queue; buttons + encoder ISR (v3), touch gestures (ESP32-CAM)
 └── storage/sd_manager.*      # SD mount, recursive MP3 scan, playlist folders, .art loading
 ```
 
@@ -138,7 +139,7 @@ Core 0 is Bluetooth-only by design: SD/decode flash-cache pressure sharing a cor
 
 - **Audio task (core 1, prio 3)** runs the decode loop: one `StreamCopy` step per iteration reads MP3 bytes from SD, decodes via helix, applies volume, and writes PCM into the ring buffer that feeds Bluetooth. Decode preempts LVGL rendering, which shares the core at a lower priority.
 - **UI task (core 1, prio 1)** drives LVGL: syncs now-playing state, spins the vinyl, and polls Bluetooth state a few times per second (not every frame).
-- **Input task (core 1, prio 2)** polls buttons/encoder every 5ms with 50ms debounce and routes events based on the active screen.
+- **Input task (core 1, prio 2)** polls the buttons every 5ms with 20ms debounce, collects encoder clicks from its interrupt, and routes events based on the active screen.
 
 ### Audio pipeline
 
@@ -175,7 +176,7 @@ Key decisions:
 - `LV_DISP_DEF_REFR_PERIOD` is pinned to 16ms to match the UI task's own refresh cadence — left unset, LVGL's internal default (30ms/~33fps) silently drops half the vinyl-spin animation's angle steps even though the app-level state updates at 60Hz.
 - `LV_COLOR_16_SWAP=1` produces SPI byte order directly, so the flush callback pushes pixels without a per-frame swap.
 - **Lazy screen lifecycle:** only the currently active screen's LVGL widget tree exists at any time — screens are built on show and deleted on switch, deferred to the UI task so a callback never deletes the screen it's running inside. Slower screen changes, near-zero idle footprint.
-- **Navigation without a touchscreen:** a virtual LVGL *keypad* input device. The input task translates encoder turns into `LV_KEY_NEXT/PREV` (focus movement) and the Play button into `LV_KEY_ENTER` (select) whenever a menu screen is active. Each screen has its own LVGL focus group.
+- **Navigation without a touchscreen:** a virtual LVGL *keypad* input device. The input task translates encoder turns into `LV_KEY_NEXT/PREV` (focus movement) and the encoder push into `LV_KEY_ENTER` (select) whenever a menu screen is active. Each screen has its own LVGL focus group.
 - **Album art** is a pre-scaled raw RGB565 file (`.art`), loaded once per track change and freed when leaving Now Playing, displayed inside a circle-clipped holder with the title given a duplicate-label drop shadow for legibility over unpredictable art colors. See the art tool below.
 - Five screens: Library, Playlists, Settings, Bluetooth, Now Playing — cycled with Next/Previous.
 
@@ -202,23 +203,16 @@ Requires [PlatformIO](https://platformio.org/).
 
 ```bash
 cd firmware
-pio run                 # build
-pio run -t upload       # flash over USB
-pio device monitor      # serial log @ 115200
+pio run -e pcbv3               # build
+pio run -e pcbv3 -t upload     # flash over USB
+pio device monitor             # serial log @ 115200
 ```
 
-The environment is `esp32dev` (see [`firmware/platformio.ini`](firmware/platformio.ini)). Libraries: TFT_eSPI, LVGL 8.3, arduino-audio-tools, arduino-libhelix, ESP32-A2DP. The 3MB `huge_app` partition is used (no OTA) because BT Classic + LVGL + codecs don't fit the default scheme.
+Always name the environment: a plain `pio run -t upload` flashes every one in turn. `pcbv3` is the player for PCB v3, `pcbv3-pintest` and `pcbv3-disptest` are its [bring-up tests](MP3PlayerPCB_v3/README.md#flashing-and-bring-up), and the `esp32cam*`, `pintest`, `disptest` and `touchtest` environments are for the [ESP32-CAM variant](docs/ESP32CAM_TOUCH.md) (see [`firmware/platformio.ini`](firmware/platformio.ini)). Libraries: TFT_eSPI, LVGL 8.3, arduino-audio-tools, arduino-libhelix, ESP32-A2DP. The 3MB `huge_app` partition is used (no OTA) because BT Classic + LVGL + codecs don't fit the default scheme.
 
-### Debug environment (no hardware needed)
+### Serial console
 
-`esp32dev-debug` extends `esp32dev` with `DEBUG_MODE=1` — the serial console simulates buttons/encoder input, so you can exercise the UI without wiring up physical controls.
-
-```bash
-cd firmware
-pio run -e esp32dev-debug              # build only
-pio run -e esp32dev-debug -t upload    # build + flash over USB
-pio device monitor                     # serial log @ 115200 (simulated input + [SD]/[BT]/[Audio]/[UI] logs)
-```
+On PCB v3 the serial console is always on: type `help` in the monitor to drive the UI (`play`, `next`, `cw 5`, ...) alongside the real controls. On the ESP32-CAM it needs the `esp32cam-debug` build, because touch uses the serial pins.
 
 ## Album Art Pre-Scaler Tool
 
@@ -244,7 +238,7 @@ Pseudo-Vinyl-MP3-Player/
 │   ├── HANDOFF.md           # Status of in-flight / recently-implemented-but-not-hardware-verified work
 │   └── images/              # Enclosure renders and schematic
 ├── CAD/                     # Fusion 360 assembly (.f3z) and printable STLs
-├── firmware/                # PlatformIO project (ESP32-WROVER N4R8)
+├── firmware/                # PlatformIO project (PCB v3 and ESP32-CAM)
 │   ├── platformio.ini
 │   └── src/                 # Modules described above
 ├── tools/

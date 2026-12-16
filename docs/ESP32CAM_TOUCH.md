@@ -58,7 +58,7 @@ set them to 4-wire SPI.
 | | swipe left / right | next / previous screen |
 | | long press | back (from the song list: Now Playing) |
 
-You can tune the thresholds in `config.h` (`TOUCH_*`). If taps land in the
+You can tune the thresholds in `src/board/board_esp32cam.h` (`TOUCH_*`). If taps land in the
 wrong place, run the touch test and set `TOUCH_SWAP_XY` or
 `TOUCH_INVERT_X/Y`.
 

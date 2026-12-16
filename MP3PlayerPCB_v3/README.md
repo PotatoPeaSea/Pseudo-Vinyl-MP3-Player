@@ -12,7 +12,7 @@ v3 replaces the dev-board carrier with a bare **ESP32-WROVER-E-N4R8** module (4 
 
 ## Status
 
-Designed and checked in KiCad 10.0.3. **Not yet fabricated or tested on hardware.**
+Designed and checked in KiCad 10.0.3. First boards arrived from JLCPCB 2026-12-15. **Not yet tested on hardware.**
 
 - ERC: 0 violations.
 - DRC: 0 violations, 0 unconnected, 0 schematic-parity issues. The three silkscreen checks (`silk_overlap`, `silk_over_copper`, `silk_edge_clearance`) are switched off in the project, because reference text sits close to the hand-solder pads on a board this dense.
@@ -51,9 +51,10 @@ The board grew 3.6 x 2.0 mm over v2 to fit the charger, protection and USB bridg
 
 ## Pin map
 
-| GPIO | Use | Change from current firmware |
+| GPIO | Use | Change from the hand-wired WROVER |
 |---|---|---|
-| 23 / 19 / 22 / 21 / 27 | TFT MOSI / SCLK / CS / DC / RST | none |
+| 23 / 21 / 19 | TFT MOSI / SCLK / DC, for the **reversed display** (see below) | SCLK and DC swapped |
+| 22 / 27 | J3 pads 6 / 7, wired to GND / 3V3. **Never drive these** | were CS / RST |
 | 18 / 4 / 25 / 5 | SD SCK / MOSI / MISO / CS (SPI) | was SDMMC on 14 / 15 / 2 |
 | 32 / 33 | Encoder A / B | none |
 | 26 | Encoder switch | was 5 |
@@ -65,7 +66,13 @@ The board grew 3.6 x 2.0 mm over v2 to fit the charger, protection and USB bridg
 | 0 | Boot strap, driven by auto-reset, on J5 | |
 | 2, 39 | Unused | |
 
-The firmware in `firmware/` still targets the hand-wired board. To run on v3 it needs the pins above changed in `config.h` and the SD card moved from `SD_MMC` back to the `SD` (SPI) library on its own SPI bus. There is no separate Play button; the encoder push does that.
+The firmware's copy of this map is `firmware/src/board/board_pcb_v3.h` (checked against the board netlist 2026-12-15), used by the `pcbv3*` PlatformIO environments.
+
+### Reversed display (found 2026-12-15)
+
+The display's pin order is the reverse of J3: pads 1-7 meet display pins RST, CS, DC, SDA, SCL, GND, VCC. Fix without a new board: wire **J3 pad 6 to pad 2 (GND)** and **pad 7 to pad 1 (3V3)**, then plug the display in normally. RST is then held at 3V3 and CS at GND, and the firmware uses SCLK 21, DC 19, MOSI 23. Not yet tested on hardware.
+
+Flash the updated firmware **before** adding the wires. Firmware built before this change drives GPIO 22 and 27 and would short them to the rails. The next board revision should reverse J3 instead.
 
 ### J5 debug header
 
@@ -80,9 +87,19 @@ The ESP32 has no SWD; its debug port is JTAG, which is what these pins are (use 
 
 **Clearance:** the display board covers roughly x 15-61 mm of the main board, about 7 mm up, and J5 is inside that area. A standard pin header is about 8.5 mm tall, so it does not fit under the display, and a probe cannot be plugged in from the top while the display is fitted. Either solder the header on the **bottom** side (the holes and the back-silkscreen labels are the same; that is why the labels are on the back), or leave it unpopulated and use it only with the display unplugged. Check SW1 and the JST plug against your display's actual standoff height too.
 
-## Flashing
+## Flashing and bring-up
 
 Plug in USB-C, switch the player on, and upload at up to 921600 baud. The CH340C only runs when the switch is on, because it is powered from 3V3.
+
+**A board straight from JLCPCB stays off**: SW1 is not fitted, and R9 holds the regulator's enable low. Solder SW1 first, or bridge its square pad (1) to the middle pad (2).
+
+From `firmware/`, in this order. Always name the environment, and add `--upload-port COMx` if other boards are plugged in. None of this has been run on a v3 board yet (unverified).
+
+1. `pio run -e pcbv3-pintest -t upload`, then `pio device monitor`. It reports flash, PSRAM and battery voltage, checks the TFT, SD and button lines, and shows the encoder and buttons live. Send `t` for the short/bridge test and `m` to try an SD card. Nothing else needs to be fitted. Commands are listed in `src/debug/pin_test_v3.cpp`.
+2. `pio run -e pcbv3-disptest -t upload` with the display in J3: colour fills and a test card.
+3. `pio run -e pcbv3 -t upload`: the full player. Controls are in the [user guide](../docs/USER_GUIDE.md#3-controls).
+
+If one encoder click shows 2 steps in the pin test instead of 4, set `ENC_COUNTS_PER_DETENT` to 2 in `board_pcb_v3.h`. If clockwise reads as anticlockwise, set `ENC_REVERSED` to 1.
 
 ## Ordering from JLCPCB
 

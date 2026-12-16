@@ -387,6 +387,8 @@ the conflicting peripheral, not the new SD/display pins** (both in
 there at boot selects the wrong flash voltage) is now moot — 1-bit SDMMC
 mode never drives D1/D2/D3 (GPIO 4/12/13), so nothing touches GPIO 12 at
 all anymore. Left the pin unused anyway (no reason to reclaim it).
+**Update (section 7):** GPIO 12 is now configured as an unconnected input
+by `TFT_MISO=12` — still never driven, so the strapping argument holds.
 
 **Verify next, in order:** that `SD_MMC.begin()` actually mounts the card
 on real hardware (never tested — the SPI path was the only one ever
@@ -395,3 +397,44 @@ flashed), that the display initializes correctly on its new SPI pins
 that the two reassigned controls (encoder press, Next button) still
 register — same debounce/poll code, new pins, should be transparent, but
 unverified.
+
+---
+
+## 7. Blank display ROOT CAUSE found and fixed — SCLK was killed by TFT_MISO=-1 (2026-11-23)
+
+**Symptom:** panel fully blank on the rewired pins (section 6); dropping
+SPI_FREQUENCY to 20MHz (2026-09-02) made no difference.
+
+**Root cause:** `TFT_MISO=-1`. TFT_eSPI calls
+`spi.begin(TFT_SCLK=19, TFT_MISO=-1, TFT_MOSI=23, -1)`. The Arduino core
+(`esp32-hal-spi.c`) attaches SCLK to GPIO 19 as an output, then
+`spiAttachMISO(-1)` substitutes the VSPI default MISO — **GPIO 19** — and
+calls `pinMode(19, INPUT)`, disabling the clock driver. MOSI/CS/DC/RST were
+all fine, so the init data went out with **no clock** and the panel never
+latched anything. Frequency and wiring were never the problem.
+
+**Found with a Kingst LA2016 (sigrok), 100 MHz, ch0=SCLK19 ch1=MOSI23
+ch2=DC21 ch3=RST27 ch4=CS22:** before the fix SCLK had 0 transitions while
+CS/DC/MOSI were fully active (49k MOSI edges per 240x240 fill). SCLK at the
+ESP32 pad and at the display's SCL pin were both flat, ruling out the
+trace/connector. After the fix: ~789k SCLK edges per fill (~40 MHz), and
+decoding MOSI on SCLK rising edges gave valid CASET/RASET/RAMWR followed by
+solid colour fills (F800 red, 07E0 green) from the disptest build. Panel
+confirmed working by the user.
+
+**Fix:** `-DTFT_MISO=12` in `firmware/platformio.ini` (comment there + note
+in `config.h`). GPIO 12 is unconnected (the display has no MISO), so it is
+just a floating input — never driven, and it is only a strapping pin at
+reset. Do NOT set it back to -1. (`-DUSE_HSPI_PORT` would also work — its
+default MISO is also 12.)
+
+**Flashed/verified:** `disptest` env only (COM25, CH340). The shared flag
+means `esp32dev`/`esp32dev-debug` get the fix but have NOT been rebuilt or
+flashed with it yet — do that and confirm the real UI renders.
+
+**Test-rig notes:** the board used for this was an ESP32-WROOM module, not
+the WROVER the firmware targets (`-DBOARD_HAS_PSRAM` is WROVER-only) — the
+display fix is identical on both, but PSRAM/full-firmware behaviour was not
+tested on it. To capture the init, hold EN low, arm a triggered capture
+(CS falling), then release EN; the LA2016 only supports r/f/0/1 triggers,
+not "any edge", and its buffer is ~2M samples (20 ms at 100 MHz).

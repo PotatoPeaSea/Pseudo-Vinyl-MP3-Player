@@ -1,0 +1,613 @@
+<title>GC9A01 Dead Clock Investigation</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: single-column lab notebook; wide figures scroll inside their own box.
+   Tokens: ink/paper neutrals tinted toward the scope-trace blue, one trace colour per signal. */
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --fg:#161a22; --muted:#5b6475; --line:#d9dde5; --soft:#eceff4;
+  --accent:#1f5eff; --bad:#c2312d; --good:#157a4a; --warn:#a86400;
+  --scope:#0e1420; --scope-grid:#1d2636; --scope-text:#9aa7bd;
+  --c-sclk:#4f8cff; --c-mosi:#f2a93b; --c-dc:#46c486; --c-rst:#ef6b6b; --c-cs:#b78cf2;
+  --code-bg:#eef1f6;
+  --font-body:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-head:'Space Grotesk','Inter',system-ui,sans-serif;
+  --font-mono:'JetBrains Mono',ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0c1018; --panel:#131925; --fg:#e6eaf2; --muted:#9aa5b8; --line:#26304a; --soft:#1a2234;
+  --accent:#6f9bff; --bad:#ff7b76; --good:#58d39a; --warn:#f0b35a; --code-bg:#182032; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#0c1018; --panel:#131925; --fg:#e6eaf2; --muted:#9aa5b8; --line:#26304a; --soft:#1a2234;
+  --accent:#6f9bff; --bad:#ff7b76; --good:#58d39a; --warn:#f0b35a; --code-bg:#182032; color-scheme:dark;}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:16px;line-height:1.6;margin:0;
+  padding-block:32px 72px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:980px;margin:0 auto;display:flex;flex-direction:column;gap:44px}
+h1,h2,h3{font-family:var(--font-head);text-wrap:balance;line-height:1.2;margin:0}
+h1{font-size:clamp(1.9rem,4.5vw,2.8rem);letter-spacing:-.02em}
+h2{font-size:1.5rem;letter-spacing:-.01em;padding-top:8px;border-top:1px solid var(--line)}
+h3{font-size:1.08rem;margin-top:6px}
+p{margin:0;max-width:70ch}
+section{display:flex;flex-direction:column;gap:16px;min-width:0}
+.lede{font-size:1.12rem;color:var(--fg);max-width:68ch}
+.kicker{font-family:var(--font-mono);font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+code,.mono{font-family:var(--font-mono);font-size:.88em}
+code{background:var(--code-bg);padding:.1em .35em;border-radius:4px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;min-width:0}
+.callout{border-left:3px solid var(--accent);background:var(--panel);padding:14px 16px;border-radius:0 8px 8px 0;max-width:72ch}
+.callout.bad{border-color:var(--bad)} .callout.good{border-color:var(--good)} .callout.warn{border-color:var(--warn)}
+.callout b.t{display:block;font-family:var(--font-head);margin-bottom:2px}
+.scroll{overflow-x:auto;max-width:100%}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:.78rem;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;font-family:var(--font-mono)}
+.tag{display:inline-block;font-family:var(--font-mono);font-size:.74rem;padding:1px 7px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+.tag.bad{color:var(--bad);border-color:var(--bad)} .tag.good{color:var(--good);border-color:var(--good)} .tag.warn{color:var(--warn);border-color:var(--warn)}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:baseline}
+.fig{display:flex;flex-direction:column;gap:8px;min-width:0}
+.fig figcaption,.cap{font-size:.86rem;color:var(--muted);max-width:75ch}
+figure{margin:0}
+.scope{background:var(--scope);border-radius:10px;padding:10px 6px 6px;overflow-x:auto;max-width:100%}
+.scope svg{display:block;min-width:720px;width:100%;height:auto}
+.scope text{font-family:var(--font-mono);fill:var(--scope-text);font-size:11px}
+.scope .lbl{font-size:12px;font-weight:500}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:.86rem;color:var(--muted)}
+pre{background:var(--code-bg);border:1px solid var(--line);border-radius:8px;padding:12px 14px;overflow-x:auto;margin:0;font-family:var(--font-mono);font-size:.82rem;line-height:1.5;max-width:100%}
+ol,ul{margin:0;padding-left:1.2em;max-width:72ch;display:flex;flex-direction:column;gap:6px}
+.stream{font-family:var(--font-mono);font-size:.84rem;display:flex;flex-direction:column;gap:6px}
+.stream .row{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
+.b{display:inline-block;padding:2px 7px;border-radius:5px;border:1px solid var(--line);background:var(--panel)}
+.b.c{background:var(--accent);color:#fff;border-color:var(--accent)}
+.b.px{border-style:dashed}
+.note{font-size:.84rem;color:var(--muted)}
+.btn{font:500 .8rem var(--font-mono);background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer}
+.btn:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.theme{position:fixed;top:max(10px,env(safe-area-inset-top,0px));right:max(10px,env(safe-area-inset-right,0px));z-index:20}
+.theme button{font:500 .78rem var(--font-mono);background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:99px;padding:5px 11px;cursor:pointer}
+.theme button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (max-width:560px){body{font-size:15px}.theme{display:none}}
+</style>
+
+<div class="theme"><button id="themeBtn" type="button" aria-label="Toggle colour theme">theme</button></div>
+
+<main>
+
+<header style="display:flex;flex-direction:column;gap:14px">
+  <div class="kicker">Pseudo-Vinyl MP3 Player · bring-up notes · 23 Nov 2026</div>
+  <h1>A display with no clock: finding a dead SPI line with a logic analyzer</h1>
+  <p class="lede">A 240×240 GC9A01 panel stayed blank on a custom ESP32 board. Chip-select, data/command and data all moved, the init code ran, and nothing appeared. A Kingst LA2016 showed why: the SPI clock pin never switched. The firmware itself was turning it off, one line after turning it on.</p>
+</header>
+
+<section id="summary">
+  <h2>The short version</h2>
+  <div class="grid2">
+    <div class="callout bad"><b class="t">Symptom</b>Panel fully blank on SCLK=19, MOSI=23, CS=22, DC=21, RST=27. An earlier attempt to fix it by dropping SPI from 40 MHz to 20 MHz changed nothing.</div>
+    <div class="callout warn"><b class="t">Root cause</b><code>TFT_MISO=-1</code>. The Arduino-ESP32 core replaces a missing MISO with the VSPI default, <b>GPIO 19</b>, and sets it to input. That is the same pin the firmware had just made the clock output.</div>
+    <div class="callout good"><b class="t">Fix</b>One build flag: <code>-DTFT_MISO=12</code>, an unconnected pin. SCLK went from 0 to about 789,000 edges per 20 ms capture and the panel lit up.</div>
+    <div class="callout"><b class="t">Method</b>Capture all five display lines at 100 MHz, trigger on the first SPI activity, then decode the bytes offline and compare before and after.</div>
+  </div>
+</section>
+
+<section id="rig">
+  <h2>1. The rig</h2>
+  <div class="grid2">
+    <div class="box">
+      <h3>Hardware</h3>
+      <ul>
+        <li>ESP32 board with a 240×240 round GC9A01 IPS panel (backlight hard-wired on, no BL pin).</li>
+        <li>Test modules: first an ESP32-WROOM, later the intended ESP32-WROVER. Same GPIO 19 behaviour on both.</li>
+        <li>Kingst LA2016 logic analyzer, driven through sigrok (0.6.0-git) from an MCP server.</li>
+        <li>Flashing over a CH340 USB-serial adapter; EN held low to hold the chip in reset.</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h3>Software</h3>
+      <ul>
+        <li>PlatformIO, <code>espressif32@6.12.0</code>, Arduino framework (core 2.x).</li>
+        <li>TFT_eSPI <code>^2.5.43</code> with the <code>GC9A01_DRIVER</code>, 40 MHz SPI.</li>
+        <li>LVGL 8.3 UI on top; a separate <code>disptest</code> environment draws solid colour fills only.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="scroll box">
+    <h3 style="margin-bottom:8px">Probe map</h3>
+    <table>
+      <thead><tr><th>Probe</th><th>Signal</th><th>ESP32 GPIO</th><th>Display pin</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">CH0</td><td><span class="sw" style="background:var(--c-sclk)"></span>SCLK</td><td class="n">19</td><td>SCL</td><td>The line that turned out to be dead</td></tr>
+        <tr><td class="mono">CH1</td><td><span class="sw" style="background:var(--c-mosi)"></span>MOSI</td><td class="n">23</td><td>SDA</td><td>Also the native VSPI MOSI pin</td></tr>
+        <tr><td class="mono">CH2</td><td><span class="sw" style="background:var(--c-dc)"></span>DC</td><td class="n">21</td><td>DC</td><td>Low = command byte, high = data byte</td></tr>
+        <tr><td class="mono">CH3</td><td><span class="sw" style="background:var(--c-rst)"></span>RST</td><td class="n">27</td><td>RST</td><td>Active low</td></tr>
+        <tr><td class="mono">CH4</td><td><span class="sw" style="background:var(--c-cs)"></span>CS</td><td class="n">22</td><td>CS</td><td>Added after the first captures; active low</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="timeline">
+  <h2>2. What each capture showed</h2>
+  <p>Twelve captures in order. Edge counts are transitions on that line inside the capture window. The probe position is noted where I know it; the first rig location was not recorded.</p>
+  <div class="scroll box">
+    <table>
+      <thead><tr><th>#</th><th>Setup</th><th class="n">SCLK</th><th class="n">MOSI</th><th class="n">DC</th><th class="n">CS</th><th>Reading</th></tr></thead>
+      <tbody id="capTable"></tbody>
+    </table>
+  </div>
+  <div class="callout warn"><b class="t">Dead ends along the way</b>Capturing an idle bus told me nothing. A 2 s CSV export at 20 MHz timed out after 60 s and left a 134 MB file. Triggering on RST falling caught the reset itself, not the init, twice. Holding EN too long left every line low. Only a trigger on the first MOSI or CS edge, taken a moment after releasing EN, caught real traffic.</div>
+</section>
+
+<section id="raw">
+  <h2>3. Raw waveforms: before and after</h2>
+  <p>Both traces are at the display end of the wires, 100 MHz sampling, and each window starts 0.1 µs before the first chip-select fall. Data is drawn straight from the capture files.</p>
+  <div class="legend">
+    <span><span class="sw" style="background:var(--c-sclk)"></span>SCLK (GPIO 19)</span>
+    <span><span class="sw" style="background:var(--c-mosi)"></span>MOSI (23)</span>
+    <span><span class="sw" style="background:var(--c-dc)"></span>DC (21)</span>
+    <span><span class="sw" style="background:var(--c-rst)"></span>RST (27)</span>
+    <span><span class="sw" style="background:var(--c-cs)"></span>CS (22)</span>
+  </div>
+
+  <figure class="fig">
+    <figcaption><b>Before the fix</b> (capture 9, the first init burst after releasing reset). CS falls, DC and MOSI switch, and SCLK stays flat. A receiver has no way to know when a bit is valid.</figcaption>
+    <div class="scope" id="figBefore"></div>
+  </figure>
+
+  <figure class="fig">
+    <figcaption><b>After the fix</b> (capture 12). SCLK now runs at about 40 MHz, 25 ns per cycle. The lower lane is the SPI decode: MOSI sampled on each rising SCLK edge, 8 bits per byte, coloured by the DC level at the start of the byte. Blue is a command, grey is data.</figcaption>
+    <div class="scope" id="figAfter"></div>
+  </figure>
+
+  <div class="callout"><b class="t">What the decode says</b>The first 15 bytes are <code>2A 00 00 00 EF</code> (set column range 0 to 239), <code>2B 00 00 00 EF</code> (set row range 0 to 239), then <code>2C</code>, which opens a write to display memory. Everything after that is pixel data. This is a correct GC9A01 full-screen fill.</div>
+
+  <figure class="fig">
+    <figcaption><b>Same clock, measured at the ESP32 pad</b> (capture 11, probe 0 on the module's GPIO 19). The clock leaves the chip and arrives at the display, so the trace and connector are fine.</figcaption>
+    <div class="scope" id="figAfterEsp"></div>
+  </figure>
+  <figure class="fig">
+    <figcaption><b>Before the fix at the ESP32 pad</b> (capture 10). Also flat, which cleared the board wiring and pointed at the firmware.</figcaption>
+    <div class="scope" id="figBeforeEsp"></div>
+  </figure>
+</section>
+
+<section id="overview">
+  <h2>4. Activity over the whole 20 ms window</h2>
+  <p>Each strip is the same 20 ms capture split into 200 bins of 100 µs. Brightness is the logarithm of the edge count in that bin, so a faint strip still means some edges. The SCLK strip is the clearest before/after difference.</p>
+  <div class="grid2" id="ovGrid"></div>
+  <p class="note">The brighter band starting near 10 ms is the trigger point: the capture keeps about half its buffer from before the trigger and half after. The bus is idle before that.</p>
+</section>
+
+<section id="decoded">
+  <h2>5. Decoded bytes</h2>
+  <p>The decoder samples MOSI at the sample taken on each rising SCLK edge. SPI mode 0 changes MOSI on the falling edge, so the value is stable at the rising edge. At 100 MHz sampling a 40 MHz clock gives about 2.5 samples per cycle; rising edges still resolve (pulse widths of 1 and 2 samples).</p>
+  <div class="box stream" id="streamAfter"></div>
+  <div class="grid2">
+    <div class="box">
+      <h3>After the fix, display end (capture 12)</h3>
+      <ul id="decStatsAfter"></ul>
+    </div>
+    <div class="box">
+      <h3>Before the fix (capture 9)</h3>
+      <ul>
+        <li>CS: 362 edges, so about 181 separate transactions in the first 10 ms. That is the init sequence, many short commands.</li>
+        <li>DC: 96 edges. Command and data bytes alternate as expected.</li>
+        <li>MOSI: 586 edges. Data is being driven.</li>
+        <li>SCLK: <b>0 edges</b>. There are no sampling instants, so no byte can be decoded. The panel saw exactly the same: nothing it could latch.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="callout warn"><b class="t">I misread this once</b>With no clock I first took the MOSI pulse widths (about 150 ns) as a slow 6 to 7 Mbit/s bit rate, then called them "data held with no clock". Both were wrong. The widths are multiples of 25 ns, which is exactly 40 MHz bit timing. The SPI peripheral was still shifting at full speed internally. Only the pin that carries the clock was disabled. Look at the units before you explain a number.</div>
+</section>
+
+<section id="static">
+  <h2>6. The quiet captures</h2>
+  <p>These captures contain no SPI at all, but they explain why the early ones were confusing. Full edge lists are drawn; a flat line means zero edges.</p>
+  <div class="grid2" id="staticGrid"></div>
+</section>
+
+<section id="cause">
+  <h2>7. Why GPIO 19 went quiet</h2>
+  <p>TFT_eSPI starts the bus with one call, passing -1 for MISO because the panel has no data-out line:</p>
+<pre>// TFT_eSPI.cpp:647
+spi.begin(TFT_SCLK /*19*/, TFT_MISO /*-1*/, TFT_MOSI /*23*/, -1);</pre>
+  <p>The Arduino core then attaches each pin in turn:</p>
+<pre>// SPI.cpp
+spiAttachSCK (_spi, _sck );   // pinMode(19, OUTPUT); route SPI clock to pin 19
+spiAttachMISO(_spi, _miso);   // _miso == -1  ...
+spiAttachMOSI(_spi, _mosi);
+
+// esp32-hal-spi.c : spiAttachMISO()
+if (miso &lt; 0) {
+    ...
+    } else if (spi-&gt;num == VSPI) {
+        miso = 19;            // default VSPI MISO is GPIO 19
+    }
+}
+pinMode(miso, INPUT);         // GPIO 19 is now an input: clock driver off</pre>
+  <div class="scroll box">
+    <table>
+      <thead><tr><th>Step</th><th>Call</th><th>State of GPIO 19</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td><code>spiAttachSCK(…, 19)</code></td><td><span class="tag good">output, SPI clock</span></td></tr>
+        <tr><td>2</td><td><code>spiAttachMISO(…, -1)</code> → default 19</td><td><span class="tag bad">input, driver disabled</span></td></tr>
+        <tr><td>3</td><td>every transfer afterwards</td><td><span class="tag bad">idles low, never toggles</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>The order is what makes it work for most people and fail here. On a typical wiring the clock is on GPIO 18, so the default MISO substitution lands on 19, which nothing else uses. This board puts the clock on 19, so the substitute collides with it. MOSI, CS, DC and RST are all untouched, which is why the bus looked half alive.</p>
+  <div class="callout"><b class="t">Why it hid so well</b>The code that breaks the clock is the code that sets it up. The init ran, <code>[Display] TFT + LVGL initialized</code> printed on the serial log, and nothing reported an error. The only observable symptom was an unlit panel.</div>
+</section>
+
+<section id="fix">
+  <h2>8. The fix and the proof</h2>
+<pre>; firmware/platformio.ini
+; MISO must NOT be -1: the Arduino core then substitutes VSPI's default
+; MISO (GPIO 19) and sets it INPUT, killing the SCLK output on 19.
+; GPIO 12 is unconnected (display has no MISO), so it's a harmless input.
+-DTFT_MISO=12</pre>
+  <ul>
+    <li>GPIO 12 is a strapping pin (flash voltage), but the chip only reads it at reset. After boot it is an input nobody drives, so nothing changes. <code>-DUSE_HSPI_PORT</code> would also work, since HSPI's default MISO is also 12.</li>
+    <li>Verified in three steps: the <code>disptest</code> build (solid colour fills), then the SCLK captures above, then the full <code>esp32dev</code> firmware flashed onto the WROVER module. The panel showed the full UI.</li>
+    <li>The change is in the shared build flags, so every environment inherits it.</li>
+  </ul>
+  <div class="scroll box">
+    <table>
+      <thead><tr><th>20 ms capture</th><th class="n">Before</th><th class="n">After</th></tr></thead>
+      <tbody>
+        <tr><td>SCLK edges (display end)</td><td class="n">0</td><td class="n" id="sclkAfter"></td></tr>
+        <tr><td>SCLK edges (ESP32 pad)</td><td class="n">0</td><td class="n" id="sclkAfterEsp"></td></tr>
+        <tr><td>MOSI edges</td><td class="n">49,318 to 49,346</td><td class="n">49,321 to 49,335</td></tr>
+        <tr><td>Decodable bytes</td><td class="n">0</td><td class="n" id="bytesAfter"></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="lessons">
+  <h2>9. What I would tell someone else</h2>
+  <ol>
+    <li><b>Probe every line of the bus, not just data.</b> Three of the five lines worked, which made it look like a protocol or init problem. The clock was the only line that proved otherwise.</li>
+    <li><b>Walk the probe down the wire.</b> The same clock was flat at the display and at the ESP32's pad. That one comparison removed the PCB, the connector and the display, and pointed straight at the firmware.</li>
+    <li><b>A default of -1 is not "unused".</b> In this core it means "pick the default pin", and the default can be a pin you are using. Check library begin() calls whenever you remap the standard pins.</li>
+    <li><b>Do not rule out a cause with the wrong experiment.</b> Dropping to 20 MHz was a reasonable guess about signal integrity, but it could not tell a slow clock from no clock. The earlier note in the project docs concluded the problem was not clock-related; the clock really was the problem.</li>
+    <li><b>Sample at least 2.5 times the clock.</b> The LA2016 buffer holds about 2 million samples, so 100 MHz buys a 20 ms window. A 40 MHz SPI clock needs that rate, and the trigger has to land on the burst you care about.</li>
+    <li><b>Triggers need thought.</b> This device supports rising, falling, high and low, but not "any edge". Triggering on RST falling caught the reset, not the init. CS falling or a MOSI rising edge, armed just before releasing EN, got the data.</li>
+    <li><b>Save captures to a file and decode them yourself.</b> Exporting the raw samples and writing a short SPI decoder gave bytes I could check against the GC9A01 datasheet commands, something a waveform alone does not do.</li>
+    <li><b>Say what you did not check.</b> Several early reads of mine were wrong or under-explained (see the callout in section 5). Writing them down is part of the record.</li>
+  </ol>
+  <div class="callout warn"><b class="t">Open items and caveats</b>
+    <ul style="margin-top:6px">
+      <li><b>CS glitches at the display end.</b> Capture 12 shows 22,933 CS edges, mostly single-sample (10 ns) pulses roughly every 390 ns, always on the same sample as a DC pulse. The ESP32-pad capture (11) shows one CS edge. The decode and the picture are fine, so these look like probe crosstalk or a grounding artefact, but I did not confirm that.</li>
+      <li>The init sequence itself was not captured after the fix. The post-fix captures caught fills from the running test loop, so the individual GC9A01 init commands are not decoded here.</li>
+      <li>The first captures were taken with the probes in an unrecorded position (captures 4 and 7). The conclusions above rest on 5, 6, 9, 10, 11 and 12, where the position is known.</li>
+      <li>Only the display was tested on the WROVER with the full firmware. Audio, SD and buttons were not re-verified in this session.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="rawdata">
+  <h2>Appendix A: the raw data</h2>
+  <p>Everything on this page comes from these files, which are published beside it. Each <code>raw_capN.csv</code> holds every sample of one capture, run-length encoded so it stays small and nothing is lost. The edge lists are a friendlier view of the same data, so any value in a plot can be checked.</p>
+  <div class="scroll box">
+    <table>
+      <thead><tr><th>Capture</th><th>Raw samples</th><th class="n">Samples</th><th class="n">Rate</th><th class="n">Raw size</th><th>Edge list</th><th class="n">Edge size</th></tr></thead>
+      <tbody id="fileTable"></tbody>
+    </table>
+  </div>
+  <div class="box" style="display:flex;flex-direction:column;gap:12px">
+    <h3>Browse an edge list</h3>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+      <label for="csvSel" class="note">File</label>
+      <select id="csvSel" style="font:inherit;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;max-width:100%"></select>
+      <label for="csvOff" class="note">Start at row</label>
+      <input id="csvOff" type="number" min="0" value="0" step="200" style="font:inherit;width:8em;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 8px">
+      <button id="csvPrev" type="button" class="btn">Prev 200</button>
+      <button id="csvNext" type="button" class="btn">Next 200</button>
+      <button id="csvCopy" type="button" class="btn">Copy these rows</button>
+    </div>
+    <div id="csvInfo" class="note"></div>
+    <pre id="csvView" style="max-height:340px;overflow:auto">loading…</pre>
+  </div>
+  <div class="grid2">
+    <div class="box">
+      <h3>File formats</h3>
+      <ul>
+        <li><b><code>raw_capN.csv</code></b>: the capture as sigrok recorded it (a 16-bit word per sample; bit 0 is CH0 SCLK, 1 MOSI, 2 DC, 3 RST, 4 CS). A row <code>sample_index,word_hex</code> is written only when the word changes, and the first line states the sample rate. A sample's time is its index divided by that rate.</li>
+        <li><b><code>edges_capN.csv</code></b>: <code>time_ns, signal, level</code>, one row per transition, plus the starting level of each line at time 0. Captures 11 and 12 hold roughly 790,000 clock edges each, so their lists cover only the window from 0.2 ms before the first CS fall to 1.0 ms after it.</li>
+        <li><b><code>decoded_cap11.csv</code>, <code>decoded_cap12.csv</code></b>: every decoded byte with its time, command or data flag, and hex value.</li>
+        <li><b><code>decode_spi.py</code></b>: the decoder, standalone, about 40 lines of Python with no dependencies.</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h3>Reproduce a decode</h3>
+<pre>python decode_spi.py raw_cap12.csv out.csv
+# 49307 bytes decoded
+head -4 out.csv
+# time_ns,dc,byte_hex
+# 9997920,cmd,2A
+# 9998420,data,00
+# 9998620,data,00</pre>
+      <p class="note">Files stay in the artifact's file store and cannot be downloaded from inside this page. Use the viewer above to copy rows, or ask Claude to save the files from the artifact to disk.</p>
+    </div>
+  </div>
+</section>
+
+<section id="method">
+  <h2>Appendix B: how the data was produced</h2>
+  <ul>
+    <li>Captures were saved as sigrok <code>.sr</code> session files (zip archives, which this page cannot host) and converted to the CSVs above without loss.</li>
+    <li>Captures made with <code>sigrok</code>'s <code>capture</code> command through the MCP server, output as <code>srzip</code>, <code>samplerate=100 MHz</code>, 2,000,000 samples, trigger <code>CH4=f</code> (CS falling) or <code>CH1=r</code> (MOSI rising), wait for trigger.</li>
+    <li>A short Python script unpacks the srzip (16-bit samples, one bit per channel), finds rising SCLK edges and samples MOSI there, groups 8 bits into a byte, and tags it by the DC level at its first bit. A gap of more than 600 ns between clocks restarts a byte.</li>
+    <li>All waveforms on this page are plotted from those decoded edge lists; nothing is redrawn by hand.</li>
+    <li>Project note with the same root cause and fix: <code>docs/HANDOFF.md</code>, section 7.</li>
+  </ul>
+</section>
+
+</main>
+
+<script>
+const DATA = {"before_zoom":{"rate":100000000.0,"win_us":4.0,"ch":{"SCLK":{"init":0,"e":[]},"MOSI":{"init":0,"e":[[2.48,1],[2.56,0],[2.58,1],[2.68,0]]},"DC":{"init":1,"e":[[2.32,0],[2.82,1]]},"RST":{"init":1,"e":[]},"CS":{"init":1,"e":[[0.1,0],[2.96,1]]}},"dec":[]},"before_esp_zoom":{"rate":100000000.0,"win_us":4.0,"ch":{"SCLK":{"init":0,"e":[]},"MOSI":{"init":0,"e":[[0.61,1],[0.63,0],[0.66,1],[0.68,0],[0.71,1],[0.73,0],[1.66,1],[1.74,0],[1.76,1],[1.86,0],[2.21,1],[2.24,0],[2.26,1],[2.29,0],[2.31,1],[2.36,0],[3.29,1],[3.36,0],[3.38,1],[3.49,0],[3.84,1],[3.86,0],[3.89,1],[3.94,0]]},"DC":{"init":1,"e":[[0.4,0],[0.9,1],[2.0,0],[2.52,1],[3.62,0]]},"RST":{"init":1,"e":[]},"CS":{"init":1,"e":[[0.1,0]]}},"dec":[]},"after_zoom":{"rate":100000000.0,"win_us":4.0,"ch":{"SCLK":{"init":0,"e":[[0.58,1],[0.59,0],[0.61,1],[0.62,0],[0.63,1],[0.64,0],[0.66,1],[0.67,0],[0.68,1],[0.69,0],[0.71,1],[0.72,0],[0.73,1],[0.74,0],[0.76,1],[0.77,0],[1.08,1],[1.09,0],[1.11,1],[1.12,0],[1.13,1],[1.14,0],[1.16,1],[1.17,0],[1.18,1],[1.19,0],[1.21,1],[1.22,0],[1.23,1],[1.24,0],[1.26,1],[1.27,0],[1.28,1],[1.29,0],[1.31,1],[1.32,0],[1.33,1],[1.34,0],[1.36,1],[1.37,0],[1.38,1],[1.39,0],[1.41,1],[1.42,0],[1.43,1],[1.44,0],[1.46,1],[1.47,0],[1.48,1],[1.49,0],[1.51,1],[1.52,0],[1.53,1],[1.54,0],[1.56,1],[1.57,0],[1.58,1],[1.59,0],[1.61,1],[1.62,0],[1.63,1],[1.64,0],[1.66,1],[1.67,0],[1.68,1],[1.69,0],[1.7,1],[1.72,0],[1.73,1],[1.74,0],[1.76,1],[1.77,0],[1.78,1],[1.79,0],[1.81,1],[1.82,0],[1.83,1],[1.84,0],[1.86,1],[1.87,0],[2.18,1],[2.19,0],[2.21,1],[2.22,0],[2.23,1],[2.24,0],[2.26,1],[2.27,0],[2.28,1],[2.29,0],[2.31,1],[2.32,0],[2.33,1],[2.34,0],[2.35,1],[2.37,0],[2.7,1],[2.72,0],[2.73,1],[2.74,0],[2.76,1],[2.77,0],[2.78,1],[2.79,0],[2.81,1],[2.82,0],[2.83,1],[2.84,0],[2.86,1],[2.87,0],[2.88,1],[2.89,0],[2.91,1],[2.92,0],[2.93,1],[2.94,0],[2.96,1],[2.97,0],[2.98,1],[2.99,0],[3.01,1],[3.02,0],[3.03,1],[3.04,0],[3.06,1],[3.07,0],[3.08,1],[3.09,0],[3.11,1],[3.12,0],[3.13,1],[3.14,0],[3.16,1],[3.17,0],[3.18,1],[3.19,0],[3.21,1],[3.22,0],[3.23,1],[3.24,0],[3.26,1],[3.27,0],[3.28,1],[3.29,0],[3.3,1],[3.32,0],[3.33,1],[3.34,0],[3.36,1],[3.37,0],[3.38,1],[3.39,0],[3.4,1],[3.42,0],[3.43,1],[3.44,0],[3.46,1],[3.47,0],[3.48,1],[3.49,0],[3.8,1],[3.82,0],[3.83,1],[3.84,0],[3.85,1],[3.87,0],[3.88,1],[3.89,0],[3.9,1],[3.92,0],[3.93,1],[3.94,0],[3.96,1],[3.97,0],[3.98,1],[3.99,0]]},"MOSI":{"init":0,"e":[[0.62,1],[0.64,0],[0.67,1],[0.69,0],[0.72,1],[0.74,0],[1.67,1],[1.74,0],[1.77,1],[1.87,0],[2.22,1],[2.24,0],[2.27,1],[2.29,0],[2.32,1],[2.37,0],[3.29,1],[3.37,0],[3.39,1],[3.49,0],[3.84,1],[3.87,0],[3.89,1],[3.94,0]]},"DC":{"init":1,"e":[[0.4,0],[0.74,1],[0.75,0],[0.9,1],[2.0,0],[2.53,1],[3.63,0],[3.94,1],[3.95,0]]},"RST":{"init":1,"e":[]},"CS":{"init":1,"e":[[0.1,0],[0.74,1],[0.75,0],[1.74,1],[1.75,0],[2.29,1],[2.3,0],[3.49,1],[3.5,0],[3.94,1],[3.95,0]]}},"dec":[{"t0":0.58,"t1":0.76,"v":42,"dc":0,"bits":[0.58,0.61,0.63,0.66,0.68,0.71,0.73,0.76],"bv":[0,0,1,0,1,0,1,0]},{"t0":1.08,"t1":1.26,"v":0,"dc":1,"bits":[1.08,1.11,1.13,1.16,1.18,1.21,1.23,1.26],"bv":[0,0,0,0,0,0,0,0]},{"t0":1.28,"t1":1.46,"v":0,"dc":1,"bits":[1.28,1.31,1.33,1.36,1.38,1.41,1.43,1.46],"bv":[0,0,0,0,0,0,0,0]},{"t0":1.48,"t1":1.66,"v":0,"dc":1,"bits":[1.48,1.51,1.53,1.56,1.58,1.61,1.63,1.66],"bv":[0,0,0,0,0,0,0,0]},{"t0":1.68,"t1":1.86,"v":239,"dc":1,"bits":[1.68,1.7,1.73,1.76,1.78,1.81,1.83,1.86],"bv":[1,1,1,0,1,1,1,1]},{"t0":2.18,"t1":2.35,"v":43,"dc":0,"bits":[2.18,2.21,2.23,2.26,2.28,2.31,2.33,2.35],"bv":[0,0,1,0,1,0,1,1]},{"t0":2.7,"t1":2.88,"v":0,"dc":1,"bits":[2.7,2.73,2.76,2.78,2.81,2.83,2.86,2.88],"bv":[0,0,0,0,0,0,0,0]},{"t0":2.91,"t1":3.08,"v":0,"dc":1,"bits":[2.91,2.93,2.96,2.98,3.01,3.03,3.06,3.08],"bv":[0,0,0,0,0,0,0,0]},{"t0":3.11,"t1":3.28,"v":0,"dc":1,"bits":[3.11,3.13,3.16,3.18,3.21,3.23,3.26,3.28],"bv":[0,0,0,0,0,0,0,0]},{"t0":3.3,"t1":3.48,"v":239,"dc":1,"bits":[3.3,3.33,3.36,3.38,3.4,3.43,3.46,3.48],"bv":[1,1,1,0,1,1,1,1]},{"t0":3.8,"t1":3.98,"v":44,"dc":0,"bits":[3.8,3.83,3.85,3.88,3.9,3.93,3.96,3.98],"bv":[0,0,1,0,1,1,0,0]}]},"after_esp_zoom":{"rate":100000000.0,"win_us":4.0,"ch":{"SCLK":{"init":0,"e":[[2.6,1],[2.61,0],[2.62,1],[2.63,0],[2.65,1],[2.66,0],[2.67,1],[2.68,0],[2.7,1],[2.71,0],[2.72,1],[2.73,0],[2.75,1],[2.76,0],[2.77,1],[2.78,0],[3.1,1],[3.11,0],[3.12,1],[3.13,0],[3.15,1],[3.16,0],[3.17,1],[3.18,0],[3.2,1],[3.21,0],[3.22,1],[3.23,0],[3.25,1],[3.26,0],[3.27,1],[3.28,0],[3.3,1],[3.31,0],[3.32,1],[3.33,0],[3.35,1],[3.36,0],[3.37,1],[3.38,0],[3.4,1],[3.41,0],[3.42,1],[3.43,0],[3.45,1],[3.46,0],[3.47,1],[3.48,0],[3.5,1],[3.51,0],[3.52,1],[3.53,0],[3.55,1],[3.56,0],[3.57,1],[3.58,0],[3.6,1],[3.61,0],[3.62,1],[3.63,0],[3.65,1],[3.66,0],[3.67,1],[3.68,0],[3.7,1],[3.71,0],[3.72,1],[3.73,0],[3.75,1],[3.76,0],[3.77,1],[3.78,0],[3.8,1],[3.81,0],[3.82,1],[3.83,0],[3.85,1],[3.86,0],[3.87,1],[3.88,0]]},"MOSI":{"init":0,"e":[[2.63,1],[2.66,0],[2.68,1],[2.71,0],[2.73,1],[2.76,0],[3.68,1],[3.76,0],[3.78,1],[3.89,0]]},"DC":{"init":1,"e":[[2.42,0],[2.92,1]]},"RST":{"init":1,"e":[]},"CS":{"init":1,"e":[[0.1,0]]}},"dec":[{"t0":2.6,"t1":2.77,"v":42,"dc":0,"bits":[2.6,2.62,2.65,2.67,2.7,2.72,2.75,2.77],"bv":[0,0,1,0,1,0,1,0]},{"t0":3.1,"t1":3.27,"v":0,"dc":1,"bits":[3.1,3.12,3.15,3.17,3.2,3.22,3.25,3.27],"bv":[0,0,0,0,0,0,0,0]},{"t0":3.3,"t1":3.47,"v":0,"dc":1,"bits":[3.3,3.32,3.35,3.37,3.4,3.42,3.45,3.47],"bv":[0,0,0,0,0,0,0,0]},{"t0":3.5,"t1":3.67,"v":0,"dc":1,"bits":[3.5,3.52,3.55,3.57,3.6,3.62,3.65,3.67],"bv":[0,0,0,0,0,0,0,0]},{"t0":3.7,"t1":3.87,"v":239,"dc":1,"bits":[3.7,3.72,3.75,3.77,3.8,3.82,3.85,3.87],"bv":[1,1,1,0,1,1,1,1]}]},"ov_before_disp":{"total_ms":19.99146,"bins":{"SCLK":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"MOSI":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,4,30,22,32,24,24,20,22,30,22,30,26,32,34,20,20,26,22,24,26,24,12,16,22,22,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"DC":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,10,6,8,8,6,6,4,8,2,2,2,2,6,2,4,0,2,0,2,2,2,0,2,8,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"RST":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"CS":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,14,14,16,14,16,16,14,16,14,16,14,16,14,16,14,16,14,16,16,14,14,16,15,15,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"nb":200},"ov_before_esp":{"total_ms":20.0093,"bins":{"SCLK":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"MOSI":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,25,495,494,494,495,494,494,495,494,495,478,495,494,494,495,495,494,494,495,494,481,495,494,494,495,494,494,494,496,494,480,495,494,494,495,494,494,494,496,494,480,495,494,494,494,495,494,495,495,494,480,495,494,494,494,495,494,495,495,494,480,495,494,494,494,495,494,495,495,494,480,495,494,494,494,495,494,495,494,495,480,495,494,494,494,495,494,495,494,495,480,494,495,494,494,495,494,495,494,495,480],"DC":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"RST":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"CS":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"nb":200},"ov_after_esp":{"total_ms":19.999280000000002,"bins":{"SCLK":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,597,7904,7915,7898,7903,7904,7915,7903,7903,7915,7702,7903,7915,7901,7904,7903,7915,7903,7904,7915,7690,7903,7915,7901,7903,7903,7915,7904,7903,7915,7678,7903,7916,7900,7903,7903,7916,7903,7903,7915,7679,7903,7915,7900,7903,7904,7915,7903,7903,7916,7678,7903,7915,7901,7903,7903,7915,7903,7904,7915,7678,7903,7916,7900,7903,7905,7913,7904,7903,7915,7678,7904,7915,7900,7903,7913,7906,7903,7903,7915,7679,7903,7915,7900,7904,7915,7903,7903,7904,7915,7678,7903,7915,7901,7903,7915,7903,7904,7903,7915,7678],"MOSI":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,51,494,495,494,493,494,495,494,494,494,482,494,494,494,494,494,495,494,494,495,480,494,495,493,494,494,495,494,494,495,480,494,494,494,494,494,495,494,493,496,479,494,495,494,494,494,494,494,494,495,480,494,495,493,494,494,495,494,494,494,480,494,495,494,493,494,495,494,494,495,480,494,494,494,494,494,495,494,494,495,480,493,495,494,494,494,494,494,494,495,480,494,495,493,494,495,494,494,494,494,480],"DC":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"RST":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"CS":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"nb":200},"ov_after_disp":{"total_ms":20.0082,"bins":{"SCLK":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,279,7920,7907,7897,7917,7910,7907,7907,7919,7908,7510,7907,7907,7905,7920,7907,7907,7907,7920,7907,7704,7910,7908,7903,7919,7907,7907,7908,7919,7907,7683,7920,7907,7903,7919,7908,7907,7907,7919,7907,7684,7919,7907,7903,7920,7907,7907,7907,7919,7908,7683,7919,7907,7904,7919,7907,7907,7908,7919,7907,7683,7919,7908,7903,7907,7919,7908,7907,7919,7907,7684,7919,7907,7903,7907,7920,7907,7907,7919,7908,7683,7919,7907,7904,7907,7919,7907,7907,7920,7907,7683,7919,7908,7903,7907,7919,7908,7907,7907,7919,7683],"MOSI":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,30,496,494,493,495,494,494,495,495,494,469,495,494,494,495,494,494,494,495,494,482,494,495,493,496,494,494,494,495,494,481,494,495,493,496,494,494,494,495,494,481,494,495,493,496,494,494,494,495,494,481,494,495,494,495,494,494,494,495,494,481,494,495,494,494,495,494,494,495,494,481,494,495,494,494,495,494,494,495,495,480,494,495,494,494,495,494,494,495,495,480,494,495,494,494,495,494,494,494,496,480],"DC":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,10,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"RST":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"CS":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,11,0,0,16,496,494,494,494,496,278,188,496,494,472,392,134,0,0,0,0,232,494,494,430,496,494,494,494,494,302,0,0,0,50,0,0,0,12,120,396,447,417,62,64,0,0,0,408,494,494,482,494,494,430,496,494,156,0,0,0,0,0,0,0,16,178,418,432,298,2,0,0,0,96,490,496,494,494,494,495,481,494,472,32,0,0,0,0,0,0,2,74,298,400,446,248,0,0,0,0,194]},"nb":200},"static":{"cap1":{"rate":10000000.0,"ms":199.2061,"ch":{"SCLK":{"init":0,"e":[]},"MOSI":{"init":0,"e":[]},"DC":{"init":1,"e":[]},"RST":{"init":1,"e":[]},"CS":{"init":0,"e":[]}}},"cap2":{"rate":20000000.0,"ms":104.85759999999999,"ch":{"SCLK":{"init":0,"e":[]},"MOSI":{"init":0,"e":[]},"DC":{"init":0,"e":[]},"RST":{"init":0,"e":[]},"CS":{"init":0,"e":[]}}},"cap3":{"rate":20000000.0,"ms":99.9559,"ch":{"SCLK":{"init":0,"e":[]},"MOSI":{"init":0,"e":[]},"DC":{"init":1,"e":[[49958.95,0]]},"RST":{"init":1,"e":[[49958.7,0]]},"CS":{"init":1,"e":[[49959.05,0]]}}},"cap7":{"rate":100000000.0,"ms":19.99834,"ch":{"SCLK":{"init":0,"e":[]},"MOSI":{"init":0,"e":[]},"DC":{"init":0,"e":[[9611.28,1],[9988.67,0],[9993.21,1]]},"RST":{"init":1,"e":[[9639.05,0],[9672.4,1],[15328.78,0]]},"CS":{"init":0,"e":[[9594.7,1],[9986.51,0],[9995.35,1]]}}}},"after_stream":{"total":49307,"first":[[0,42],[1,0],[1,0],[1,0],[1,239],[0,43],[1,0],[1,0],[1,0],[1,239],[0,44],[1,7],[1,224],[1,7],[1,224],[1,7],[1,224],[1,7],[1,224],[1,7],[1,224],[1,7],[1,224],[1,7],[1,224],[1,7],[1,224],[1,7],[1,224],[1,7],[1,224],[1,7],[1,224],[1,7],[1,224],[1,7],[1,224],[1,7],[1,224],[1,7],[1,224],[1,7],[1,224],[1,7],[1,224],[1,7],[1,224],[1,7],[1,224],[1,7],[1,224],[1,7],[1,224],[1,7],[1,224],[1,7],[1,224],[1,7],[1,224],[1,7]],"pix":[2016]},"after_stream_esp":{"total":49321,"first":[[0,42],[1,0],[1,0],[1,0],[1,239],[0,43],[1,0],[1,0],[1,0],[1,239],[0,44],[1,248],[1,0],[1,248],[1,0],[1,248],[1,0],[1,248],[1,0],[1,248],[1,0],[1,248],[1,0],[1,248],[1,0],[1,248],[1,0],[1,248],[1,0],[1,248]]},"stats":{"cap9":{"SCLK":0,"MOSI":586,"DC":96,"RST":0,"CS":362},"cap10":{"SCLK":0,"MOSI":49330,"DC":6,"RST":0,"CS":1},"cap11":{"SCLK":789137,"MOSI":49335,"DC":6,"RST":0,"CS":1},"cap12":{"SCLK":788921,"MOSI":49321,"DC":10,"RST":0,"CS":22933},"cap4":{"SCLK":0,"MOSI":49318,"DC":6,"RST":0,"CS":1},"cap5":{"SCLK":0,"MOSI":49346,"DC":6,"RST":0,"CS":1},"cap6":{"SCLK":0,"MOSI":49325,"DC":6,"RST":0,"CS":1}}};
+const SIG = [
+  {k:'SCLK', col:'var(--c-sclk)', label:'SCLK 19'},
+  {k:'MOSI', col:'var(--c-mosi)', label:'MOSI 23'},
+  {k:'DC',   col:'var(--c-dc)',   label:'DC 21'},
+  {k:'RST',  col:'var(--c-rst)',  label:'RST 27'},
+  {k:'CS',   col:'var(--c-cs)',   label:'CS 22'}
+];
+const fmt = n => n.toLocaleString('en-US');
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, text){
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+const CMD = {0x2A:'CASET (column range)',0x2B:'RASET (row range)',0x2C:'RAMWR (write pixels)'};
+
+/* ---- digital waveform with optional decode lane ---- */
+function wave(host, z, opt){
+  const W = 960, left = 70, right = 14, top = 10, rowH = 40, gap = 8;
+  const rows = SIG.length, decH = opt.decode ? 46 : 0;
+  const H = top + rows*(rowH+gap) + decH + 30;
+  const T = z.win_us;
+  const x = t => left + (t / T) * (W - left - right);
+  const svg = el('svg', {viewBox:`0 0 ${W} ${H}`, role:'img', 'aria-label': opt.alt});
+  // time grid
+  const step = T <= 5 ? 0.5 : 1;
+  for (let t = 0; t <= T + 1e-9; t += step){
+    svg.appendChild(el('line',{x1:x(t),x2:x(t),y1:top,y2:H-24,stroke:'var(--scope-grid)','stroke-width':1}));
+    svg.appendChild(el('text',{x:x(t),y:H-8,'text-anchor':'middle'}, t.toFixed(1)));
+  }
+  svg.appendChild(el('text',{x:W-right,y:H-8,'text-anchor':'end'},'µs'));
+  SIG.forEach((s, i) => {
+    const y0 = top + i*(rowH+gap), hi = y0 + 6, lo = y0 + rowH - 6;
+    const ch = z.ch[s.k];
+    svg.appendChild(el('text',{x:6,y:y0+rowH/2+4,class:'lbl'}, s.label));
+    let lvl = ch.init, tcur = 0, d = `M${x(0)} ${lvl?hi:lo}`;
+    ch.e.forEach(([t,l]) => { d += ` L${x(t)} ${lvl?hi:lo} L${x(t)} ${l?hi:lo}`; lvl = l; tcur = t; });
+    d += ` L${x(T)} ${lvl?hi:lo}`;
+    svg.appendChild(el('path',{d, fill:'none', stroke:s.col, 'stroke-width':1.6, 'stroke-linejoin':'miter'}));
+    if (ch.e.length === 0){
+      svg.appendChild(el('text',{x:x(T/2),y:y0+rowH/2-8,'text-anchor':'middle',fill:'var(--scope-text)'}, opt.flat && opt.flat[s.k] || ''));
+    }
+  });
+  if (opt.decode){
+    const y0 = top + rows*(rowH+gap);
+    svg.appendChild(el('text',{x:6,y:y0+decH/2+4,class:'lbl'},'SPI decode'));
+    z.dec.forEach(b => {
+      const xa = x(b.t0 - 0.0125), xb = x(b.t1 + 0.0125);
+      const isCmd = b.dc === 0;
+      svg.appendChild(el('rect',{x:xa,y:y0+4,width:Math.max(2,xb-xa),height:decH-14,rx:3,
+        fill: isCmd ? 'var(--c-sclk)' : '#3a465e', stroke:'none'}));
+      svg.appendChild(el('text',{x:(xa+xb)/2,y:y0+decH/2+3,'text-anchor':'middle',
+        style:'fill:#fff;font-weight:500'}, b.v.toString(16).toUpperCase().padStart(2,'0')));
+      b.bits.forEach((tb,bi) => svg.appendChild(el('circle',{cx:x(tb),cy:top+rowH/2,r:2.2,
+        fill: b.bv[bi] ? 'var(--c-mosi)' : 'var(--scope-text)', opacity:.0})));
+    });
+  } else if (opt.undecodable){
+    const y0 = top + rows*(rowH+gap);
+    svg.appendChild(el('text',{x:6,y:y0+22,class:'lbl'},'SPI decode'));
+    svg.appendChild(el('text',{x:left,y:y0+22,fill:'var(--bad)',style:'fill:var(--bad)'}, opt.undecodable));
+  }
+  host.appendChild(svg);
+}
+
+wave(document.getElementById('figBefore'), DATA.before_zoom,
+  {alt:'Before the fix: SCLK flat while CS, DC and MOSI change', undecodable:'no SCLK edges, nothing to sample: 0 bytes decodable',
+   flat:{SCLK:'no transitions', RST:'idle high'}});
+wave(document.getElementById('figAfter'), DATA.after_zoom,
+  {alt:'After the fix: SCLK toggling at about 40 MHz with decoded bytes 2A 00 00 00 EF 2B 00 00 00 EF 2C', decode:true,
+   flat:{RST:'idle high'}});
+wave(document.getElementById('figAfterEsp'), DATA.after_esp_zoom,
+  {alt:'After the fix at the ESP32 pad: SCLK toggling', decode:true, flat:{RST:'idle high'}});
+wave(document.getElementById('figBeforeEsp'), DATA.before_esp_zoom,
+  {alt:'Before the fix at the ESP32 pad: SCLK flat', undecodable:'no SCLK edges, 0 bytes decodable',
+   flat:{SCLK:'no transitions', RST:'idle high'}});
+
+/* ---- overview heat strips ---- */
+function strip(title, o, stats){
+  const box = document.createElement('div'); box.className = 'fig';
+  const h = document.createElement('div'); h.className = 'cap'; h.innerHTML = title; box.appendChild(h);
+  const sc = document.createElement('div'); sc.className = 'scope';
+  const W=960, left=70, right=10, rowH=22, gap=4, top=6, H=top+5*(rowH+gap)+26;
+  const svg = el('svg',{viewBox:`0 0 ${W} ${H}`, role:'img', 'aria-label': title.replace(/<[^>]+>/g,'')});
+  const nb = o.nb, cw = (W-left-right)/nb;
+  let max = 1; SIG.forEach(s => o.bins[s.k].forEach(c => { if(c>max) max=c; }));
+  SIG.forEach((s,i) => {
+    const y = top + i*(rowH+gap);
+    svg.appendChild(el('text',{x:6,y:y+rowH/2+4,class:'lbl'}, s.k));
+    svg.appendChild(el('rect',{x:left,y:y,width:W-left-right,height:rowH,fill:'var(--scope-grid)',opacity:.55,rx:2}));
+    o.bins[s.k].forEach((c,j) => {
+      if (!c) return;
+      const a = Math.max(.18, Math.log(1+c)/Math.log(1+max));
+      svg.appendChild(el('rect',{x:left+j*cw,y:y,width:cw+.3,height:rowH,fill:s.col,opacity:a.toFixed(2)}));
+    });
+    svg.appendChild(el('text',{x:W-right-4,y:y+rowH/2+4,'text-anchor':'end',style:'fill:#fff;opacity:.9'}, fmt(stats[s.k])));
+  });
+  [0,5,10,15,20].forEach(m => {
+    const xx = left + (m/o.total_ms)*(W-left-right);
+    svg.appendChild(el('text',{x:xx,y:H-8,'text-anchor':m===0?'start':(m===20?'end':'middle')}, m+' ms'));
+  });
+  sc.appendChild(svg); box.appendChild(sc); return box;
+}
+const ovGrid = document.getElementById('ovGrid');
+ovGrid.appendChild(strip('<b>Before</b>, display end (capture 9). Numbers on the right are total edges.', DATA.ov_before_disp, DATA.stats.cap9));
+ovGrid.appendChild(strip('<b>After</b>, display end (capture 12).', DATA.ov_after_disp, DATA.stats.cap12));
+ovGrid.appendChild(strip('<b>Before</b>, SCLK probed at the ESP32 pad (capture 10).', DATA.ov_before_esp, DATA.stats.cap10));
+ovGrid.appendChild(strip('<b>After</b>, SCLK probed at the ESP32 pad (capture 11).', DATA.ov_after_esp, DATA.stats.cap11));
+
+/* ---- quiet captures ---- */
+function timeline(title, o, hasCS, note){
+  const box = document.createElement('div'); box.className = 'fig';
+  const h = document.createElement('div'); h.className='cap'; h.innerHTML = title; box.appendChild(h);
+  const sc = document.createElement('div'); sc.className='scope';
+  const W=960,left=70,right=14,top=8,rowH=26,gap=6,H=top+5*(rowH+gap)+26,T=o.ms;
+  const x = t => left + (t/T)*(W-left-right);
+  const svg = el('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':title.replace(/<[^>]+>/g,'')});
+  SIG.forEach((s,i)=>{
+    const y0=top+i*(rowH+gap),hi=y0+4,lo=y0+rowH-4;
+    svg.appendChild(el('text',{x:6,y:y0+rowH/2+4,class:'lbl'},s.k));
+    if (s.k==='CS' && !hasCS){
+      svg.appendChild(el('text',{x:left,y:y0+rowH/2+4},'not probed in this capture')); return; }
+    const ch=o.ch[s.k]; let lvl=ch.init,d=`M${x(0)} ${lvl?hi:lo}`;
+    ch.e.forEach(([t,l])=>{ const tm=t/1000; d+=` L${x(tm)} ${lvl?hi:lo} L${x(tm)} ${l?hi:lo}`; lvl=l; });
+    d+=` L${x(T)} ${lvl?hi:lo}`;
+    svg.appendChild(el('path',{d,fill:'none',stroke:s.col,'stroke-width':1.6}));
+  });
+  const ticks = T>150?[0,50,100,150,200]:[0,25,50,75,100];
+  ticks.filter(t=>t<=T+1).forEach(t=>{
+    svg.appendChild(el('line',{x1:x(t),x2:x(t),y1:top,y2:H-22,stroke:'var(--scope-grid)'}));
+    svg.appendChild(el('text',{x:x(t),y:H-8,'text-anchor':'middle'},t+' ms'));
+  });
+  sc.appendChild(svg); box.appendChild(sc);
+  const p=document.createElement('div'); p.className='cap'; p.textContent=note; box.appendChild(p);
+  return box;
+}
+const sg = document.getElementById('staticGrid');
+const st = DATA.static;
+sg.appendChild(timeline('<b>Capture 1</b>: 200 ms at 10 MHz, no trigger', st.cap1, false, 'Idle bus. SCLK and MOSI low, DC and RST high, zero edges. The firmware had already finished its init before this capture started.'));
+sg.appendChild(timeline('<b>Capture 2</b>: about 105 ms at 20 MHz, RST-fall trigger', st.cap2, true, 'Everything low for the whole window. The board was still held in reset, so no pin was being driven.'));
+sg.appendChild(timeline('<b>Capture 3</b>: 100 ms at 20 MHz, RST-fall trigger', st.cap3, true, 'DC, RST and CS drop together at 49.96 ms: the chip entering reset, not the firmware pulsing RST. The window ends before it recovers.'));
+sg.appendChild(timeline('<b>Capture 7</b>: 20 ms at 100 MHz, CS-fall trigger', st.cap7, true, 'The trigger caught the reset release instead: CS and DC move, RST pulses low for about 33 µs, and the window closes before any SPI starts.'));
+
+/* ---- capture table ---- */
+const rows = [
+ ['1','200 ms @ 10 MHz, no trigger','–','–','–','–','Idle bus; init already finished','warn'],
+ ['2','~105 ms @ 20 MHz, RST fall','0','0','0','0','Held in reset too long; all low','warn'],
+ ['3','100 ms @ 20 MHz, RST fall','0','0','1','1','Caught reset assert, not SPI','warn'],
+ ['4','20 ms @ 100 MHz, CS fall (first rig)',DATA.stats.cap4.SCLK,DATA.stats.cap4.MOSI,DATA.stats.cap4.DC,DATA.stats.cap4.CS,'Data active, SCLK flat','bad'],
+ ['5','Same, SCL probed at display',DATA.stats.cap5.SCLK,DATA.stats.cap5.MOSI,DATA.stats.cap5.DC,DATA.stats.cap5.CS,'Still flat','bad'],
+ ['6','Same, all probes at display end',DATA.stats.cap6.SCLK,DATA.stats.cap6.MOSI,DATA.stats.cap6.DC,DATA.stats.cap6.CS,'Still flat','bad'],
+ ['7','20 ms @ 100 MHz, CS fall','0','0','3','3','Caught reset release; no SPI yet','warn'],
+ ['8','MOSI-rise trigger, SCL probed at display',0,49315,6,1,'Fill burst caught; SCLK still flat','bad'],
+ ['9','MOSI-rise trigger after EN release',DATA.stats.cap9.SCLK,DATA.stats.cap9.MOSI,DATA.stats.cap9.DC,DATA.stats.cap9.CS,'First init burst: 181 transactions, no clock','bad'],
+ ['10','SCLK probed at ESP32 GPIO 19 pad',DATA.stats.cap10.SCLK,DATA.stats.cap10.MOSI,DATA.stats.cap10.DC,DATA.stats.cap10.CS,'Flat at the chip, so not the trace','bad'],
+ ['–','Fix applied: <code>TFT_MISO=12</code>, flashed <code>disptest</code>','','','','','',''],
+ ['11','SCLK at ESP32 pad',DATA.stats.cap11.SCLK,DATA.stats.cap11.MOSI,DATA.stats.cap11.DC,DATA.stats.cap11.CS,'Clock running; red fill decoded','good'],
+ ['12','All probes at display end',DATA.stats.cap12.SCLK,DATA.stats.cap12.MOSI,DATA.stats.cap12.DC,DATA.stats.cap12.CS,'Clock reaches panel; green fill decoded','good']
+];
+const tb = document.getElementById('capTable');
+rows.forEach(r => {
+  const tr = document.createElement('tr');
+  if (r[7]==='' ){ const td=document.createElement('td'); td.colSpan=7; td.innerHTML='<b>'+r[1]+'</b>'; td.style.background='var(--soft)'; tr.appendChild(td); tb.appendChild(tr); return; }
+  const num = v => typeof v === 'number' ? fmt(v) : v;
+  tr.innerHTML = `<td class="mono">${r[0]}</td><td>${r[1]}</td><td class="n">${num(r[2])}</td><td class="n">${num(r[3])}</td><td class="n">${num(r[4])}</td><td class="n">${num(r[5])}</td><td><span class="tag ${r[7]}">${r[6]}</span></td>`;
+  tb.appendChild(tr);
+});
+
+/* ---- decoded stream ---- */
+(function(){
+  const s = DATA.after_stream, host = document.getElementById('streamAfter');
+  const b = v => v.toString(16).toUpperCase().padStart(2,'0');
+  const t = document.createElement('div'); t.className='cap'; t.textContent='First 60 bytes of capture 12, as decoded. Blue boxes are command bytes (DC low), the rest are data bytes.'; host.appendChild(t);
+  const bytes = s.first; let i = 0;
+  const line = (label, items) => { const r=document.createElement('div'); r.className='row';
+    const l=document.createElement('span'); l.className='note'; l.style.minWidth='9.5em'; l.textContent=label; r.appendChild(l);
+    items.forEach(x => r.appendChild(x)); host.appendChild(r); };
+  const box = (dc, v, px) => { const e=document.createElement('span'); e.className='b'+(dc===0?' c':'')+(px?' px':''); e.textContent=b(v); return e; };
+  while (i < bytes.length){
+    if (bytes[i][0] === 0){
+      const cmd = bytes[i][1], items=[box(0,cmd)]; i++;
+      while (i < bytes.length && bytes[i][0] === 1 && cmd !== 0x2C){ items.push(box(1,bytes[i][1])); i++; }
+      line(CMD[cmd] || 'command', items);
+      if (cmd === 0x2C){
+        const px=[]; while(i<bytes.length){ px.push(box(1,bytes[i][1],true)); i++; }
+        line('pixel data (RGB565 pairs)', px);
+      }
+    } else i++;
+  }
+  const n = document.createElement('div'); n.className='cap';
+  const pix = s.pix.map(p => '0x'+p.toString(16).toUpperCase().padStart(4,'0')).join(', ');
+  n.innerHTML = `Pixel words seen after the write command: <code>${pix}</code>. As RGB565 that is <b>green (0, 63, 0)</b>. The earlier ESP32-pad capture decoded <code>0xF800</code>, solid red. The test build cycles colours.`;
+  host.appendChild(n);
+  const ul = document.getElementById('decStatsAfter');
+  [`${fmt(s.total)} bytes decoded in the 20 ms window, from ${fmt(DATA.stats.cap12.SCLK)} SCLK edges (about ${fmt(Math.round(DATA.stats.cap12.SCLK/2))} clock cycles, 8 per byte).`,
+   `Frame: <code>2A</code> + 4 data, <code>2B</code> + 4 data, <code>2C</code>, then a continuous pixel stream, 2 bytes per pixel. 240 × 240 × 2 = 115,200 bytes for a full frame, so this window holds the first ${((s.total-15)/115200*100).toFixed(0)}%.`,
+   `Estimated bit clock: pulse widths of 1 to 2 samples at 100 MHz, 25 ns per cycle, about 40 MHz as configured.`
+  ].forEach(h => { const li=document.createElement('li'); li.innerHTML=h; ul.appendChild(li); });
+  document.getElementById('sclkAfter').textContent = fmt(DATA.stats.cap12.SCLK);
+  document.getElementById('sclkAfterEsp').textContent = fmt(DATA.stats.cap11.SCLK);
+  document.getElementById('bytesAfter').textContent = fmt(s.total);
+})();
+
+/* ---- raw data browser ---- */
+const FILES = {"1": {"samples": 1992061, "rate": 10000000.0, "edge_rows": 0, "file": "edges_cap1.csv", "sr": "cap1.sr", "stats": {"SCLK": 0, "MOSI": 0, "DC": 0, "RST": 0, "CS": 0}, "windowed": false, "size": 107, "srsize": 4316, "raw": "raw_cap1.csv", "rawsize": 153, "rawrows": 1}, "2": {"samples": 2097152, "rate": 20000000.0, "edge_rows": 0, "file": "edges_cap2.csv", "sr": "cap2.sr", "stats": {"SCLK": 0, "MOSI": 0, "DC": 0, "RST": 0, "CS": 0}, "windowed": false, "size": 107, "srsize": 44883, "raw": "raw_cap2.csv", "rawsize": 153, "rawrows": 1}, "3": {"samples": 1999118, "rate": 20000000.0, "edge_rows": 3, "file": "edges_cap3.csv", "sr": "cap3.sr", "stats": {"SCLK": 0, "MOSI": 0, "DC": 1, "RST": 1, "CS": 1}, "windowed": false, "size": 153, "srsize": 4342, "raw": "raw_cap3.csv", "rawsize": 192, "rawrows": 4}, "4": {"samples": 2001057, "rate": 100000000.0, "edge_rows": 49325, "file": "edges_cap4.csv", "sr": "cap4.sr", "stats": {"SCLK": 0, "MOSI": 49318, "DC": 6, "RST": 0, "CS": 1}, "windowed": false, "size": 838618, "srsize": 11083, "raw": "raw_cap4.csv", "rawsize": 690704, "rawrows": 49326}, "5": {"samples": 2000938, "rate": 100000000.0, "edge_rows": 49353, "file": "edges_cap5.csv", "sr": "cap5.sr", "stats": {"SCLK": 0, "MOSI": 49346, "DC": 6, "RST": 0, "CS": 1}, "windowed": false, "size": 839085, "srsize": 11044, "raw": "raw_cap5.csv", "rawsize": 691087, "rawrows": 49354}, "6": {"samples": 2000823, "rate": 100000000.0, "edge_rows": 49332, "file": "edges_cap6.csv", "sr": "cap6.sr", "stats": {"SCLK": 0, "MOSI": 49325, "DC": 6, "RST": 0, "CS": 1}, "windowed": false, "size": 838728, "srsize": 11031, "raw": "raw_cap6.csv", "rawsize": 690793, "rawrows": 49333}, "7": {"samples": 1999834, "rate": 100000000.0, "edge_rows": 9, "file": "edges_cap7.csv", "sr": "cap7.sr", "stats": {"SCLK": 0, "MOSI": 0, "DC": 3, "RST": 3, "CS": 3}, "windowed": false, "size": 237, "srsize": 4362, "raw": "raw_cap7.csv", "rawsize": 272, "rawrows": 10}, "8": {"samples": 2000660, "rate": 100000000.0, "edge_rows": 49322, "file": "edges_cap8.csv", "sr": "cap8.sr", "stats": {"SCLK": 0, "MOSI": 49315, "DC": 6, "RST": 0, "CS": 1}, "windowed": false, "size": 838543, "srsize": 11006, "raw": "raw_cap8.csv", "rawsize": 690638, "rawrows": 49323}, "9": {"samples": 1999146, "rate": 100000000.0, "edge_rows": 1044, "file": "edges_cap9.csv", "sr": "cap9.sr", "stats": {"SCLK": 0, "MOSI": 586, "DC": 96, "RST": 0, "CS": 362}, "windowed": false, "size": 16930, "srsize": 5684, "raw": "raw_cap9.csv", "rawsize": 14761, "rawrows": 1045}, "10": {"samples": 2000930, "rate": 100000000.0, "edge_rows": 49337, "file": "edges_cap10.csv", "sr": "cap10.sr", "stats": {"SCLK": 0, "MOSI": 49330, "DC": 6, "RST": 0, "CS": 1}, "windowed": false, "size": 838813, "srsize": 11066, "raw": "raw_cap10.csv", "rawsize": 690863, "rawrows": 49338}, "11": {"samples": 1999928, "rate": 100000000.0, "edge_rows": 83400, "file": "edges_cap11_window.csv", "sr": "cap11.sr", "stats": {"SCLK": 789137, "MOSI": 49335, "DC": 6, "RST": 0, "CS": 1}, "windowed": true, "size": 1267687, "srsize": 15029, "raw": "raw_cap11.csv", "rawsize": 11124803, "rawrows": 794668}, "12": {"samples": 2000820, "rate": 100000000.0, "edge_rows": 86281, "file": "edges_cap12_window.csv", "sr": "cap12.sr", "stats": {"SCLK": 788921, "MOSI": 49321, "DC": 10, "RST": 0, "CS": 22933}, "windowed": true, "size": 1305278, "srsize": 16142, "raw": "raw_cap12.csv", "rawsize": 11239894, "rawrows": 802847}};
+(function(){
+  const rate = r => (r/1e6)+' MHz';
+  const kb = b => b>=1e6 ? (b/1e6).toFixed(2)+' MB' : (b/1e3).toFixed(1)+' kB';
+  const tb = document.getElementById('fileTable');
+  const sel = document.getElementById('csvSel');
+  Object.keys(FILES).forEach(k => {
+    const f = FILES[k];
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td class="mono">${k}</td><td class="mono">data/${f.raw}</td><td class="n">${fmt(f.samples)}</td><td class="n">${rate(f.rate)}</td><td class="n">${kb(f.rawsize)}</td><td class="mono">data/${f.file}${f.windowed?' <span class="tag warn">1.2 ms window</span>':''}</td><td class="n">${kb(f.size)}</td>`;
+    tb.appendChild(tr);
+    const o = document.createElement('option'); o.value = 'data/'+f.file; o.textContent = f.file + ' (' + fmt(f.edge_rows) + ' edges)'; sel.appendChild(o);
+  });
+  Object.keys(FILES).filter(k => FILES[k].rawrows < 100000).forEach(k => {
+    const o = document.createElement('option'); o.value = 'data/'+FILES[k].raw; o.textContent = FILES[k].raw + ' (' + fmt(FILES[k].rawrows) + ' rows, raw)'; sel.appendChild(o);
+  });
+  [11,12].forEach(k => { const o=document.createElement('option'); o.value='data/decoded_cap'+k+'.csv'; o.textContent='decoded_cap'+k+'.csv (decoded bytes)'; sel.appendChild(o); });
+  const view = document.getElementById('csvView'), info = document.getElementById('csvInfo'), off = document.getElementById('csvOff');
+  let lines = [], cur = '';
+  const STEP = 200;
+  function render(){
+    const s = Math.max(0, Math.min(parseInt(off.value||'0',10), Math.max(0, lines.length-1)));
+    off.value = s;
+    const rows = lines.slice(s+1, s+1+STEP);
+    view.textContent = lines[0] + '\n' + rows.join('\n');
+    info.textContent = cur + ': rows ' + fmt(s+1) + ' to ' + fmt(s+rows.length) + ' of ' + fmt(Math.max(0,lines.length-1));
+  }
+  async function load(path){
+    cur = path; view.textContent = 'loading…'; info.textContent = '';
+    try{
+      const r = await fetch(path); if(!r.ok) throw new Error(r.status);
+      lines = (await r.text()).split('\n').filter(Boolean); off.value = 0; render();
+    }catch(e){ view.textContent = 'Could not load '+path+' ('+e.message+'). The file is published next to this page.'; }
+  }
+  sel.addEventListener('change', () => load(sel.value));
+  off.addEventListener('change', render);
+  document.getElementById('csvPrev').addEventListener('click', () => { off.value = Math.max(0, (parseInt(off.value,10)||0) - STEP); render(); });
+  document.getElementById('csvNext').addEventListener('click', () => { off.value = (parseInt(off.value,10)||0) + STEP; render(); });
+  document.getElementById('csvCopy').addEventListener('click', async () => {
+    const b = document.getElementById('csvCopy');
+    try{ await navigator.clipboard.writeText(view.textContent); b.textContent='Copied'; }
+    catch(e){ const r=document.createRange(); r.selectNodeContents(view); const s=getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent='Selected, press Ctrl+C'; }
+    setTimeout(()=>{ b.textContent='Copy these rows'; },1800);
+  });
+  sel.value = 'data/edges_cap9.csv'; load(sel.value);
+})();
+
+/* ---- theme toggle ---- */
+(function(){
+  const btn = document.getElementById('themeBtn');
+  const root = document.documentElement;
+  btn.addEventListener('click', () => {
+    const dark = root.getAttribute('data-theme') ? root.getAttribute('data-theme')==='dark'
+      : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    root.setAttribute('data-theme', dark ? 'light' : 'dark');
+  });
+})();
+</script>

@@ -2,7 +2,10 @@
 #include <Arduino.h>
 
 /**
- * Input Manager — CST816S touch → gestures (ESP32-CAM build)
+ * Input Manager — event queue + the board's controls
+ *
+ * PCB v3: rotary encoder + Next/Prev buttons, see buttons_encoder.h.
+ * ESP32-CAM: CST816S touch → gestures, described below.
  *
  * The ESP32-CAM has no GPIOs left for buttons or an encoder, so the round
  * display's capacitive touch panel is the only physical control. Touches
@@ -26,12 +29,14 @@
 
 enum class InputEvent : uint8_t {
     NONE = 0,
-    BTN_PLAY,           // Play/Pause (menus: select focused item) — debug console
+    BTN_PLAY,           // Play/Pause (menus: select focused item) — v3: encoder push
     BTN_NEXT,           // Next track / next menu screen     — touch: swipe left
     BTN_PREV,           // Previous track / previous screen  — touch: swipe right
-    ENC_CW,             // Volume up / focus next             — debug console
-    ENC_CCW,            // Volume down / focus prev           — debug console
-    ENC_PRESS,          // Back to song list / to Now Playing — touch: long press
+    BTN_NEXT_HOLD,      // Cycle play mode (menus: next screen) — v3: hold Next
+    ENC_CW,             // Volume up / focus next
+    ENC_CCW,            // Volume down / focus prev
+    ENC_PRESS,          // Back to song list / to Now Playing — touch: long press,
+                        //                                      v3: hold encoder push
     MODE_CYCLE,         // Cycle play mode                    — debug console
     TONE_TEST,          // Toggle diagnostic sine tone        — debug console
     TOUCH_TAP,          // Short tap below the top bar
@@ -41,12 +46,12 @@ enum class InputEvent : uint8_t {
 };
 
 namespace Input {
-    /// Start the touch controller. On the ESP32-CAM this takes GPIO 1/3
+    /// Start the board's controls. On the ESP32-CAM this takes GPIO 1/3
     /// away from the serial port — call it after the boot logs you want.
-    /// No-op when TOUCH_ENABLED is 0 (esp32cam-debug build).
+    /// No-op in the esp32cam-debug build (no touch, no buttons).
     void init();
 
-    /// Poll the touch controller and run gesture recognition
+    /// Poll the controls and queue events
     /// (call from the input task every INPUT_POLL_MS)
     void poll();
 
@@ -56,7 +61,8 @@ namespace Input {
     /// Check if there are pending events
     bool hasEvent();
 
-    /// Inject a synthetic event (used by the debug serial console)
+    /// Queue an event (used by the button/encoder driver and the debug
+    /// serial console)
     void inject(InputEvent evt);
 
     /// Latest touch sample for the LVGL pointer, packed so it can be read

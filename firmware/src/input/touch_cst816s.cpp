@@ -1,5 +1,6 @@
-#include "touch_cst816s.h"
 #include "../config.h"
+#ifdef TOUCH_I2C_ADDR   // only boards with a touch panel define it
+#include "touch_cst816s.h"
 #include <Wire.h>
 
 // ── CST816S registers ───────────────────────────────────────
@@ -97,3 +98,5 @@ bool Touch::read(Point &out) {
     out.y = (uint16_t)y;
     return true;
 }
+
+#endif // TOUCH_I2C_ADDR

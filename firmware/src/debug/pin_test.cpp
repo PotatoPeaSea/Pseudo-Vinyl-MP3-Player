@@ -1,4 +1,5 @@
-// Pin continuity test — standalone firmware, built only by [env:pintest].
+// ESP32-CAM pin continuity test — standalone firmware, built only by
+// [env:pintest]. PCB v3 has its own: pin_test_v3.cpp, [env:pcbv3-pintest].
 // Drive each wired GPIO high/low one at a time and probe it with a
 // multimeter / LED at the far end of the wire (the display/SD/button side).
 //

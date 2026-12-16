@@ -90,6 +90,7 @@ static bool ssidCallback(const char *ssid, esp_bd_addr_t address, int rssi) {
         listDirty = true;
     }
     portEXIT_CRITICAL(&foundMux);
+    if (!known) Serial.printf("[BT] Found: %s (%d dBm)\n", ssid, rssi);
 
     return targetName.length() > 0 && targetName == ssid;
 }

@@ -1,7 +1,8 @@
 /**
  * Pseudo Vinyl MP3 Player — Firmware
- * Board: AI-Thinker ESP32-CAM (classic ESP32 + 4MB PSRAM, BT Classic A2DP
- *        source), camera removed, GC9A01 round display + CST816S touch
+ * Boards (picked by the PlatformIO env, pins in src/board/):
+ *   pcbv3    — MP3PlayerPCB_v3: ESP32-WROVER-E, GC9A01, encoder + Next/Prev
+ *   esp32cam — AI-Thinker ESP32-CAM, camera removed, GC9A01 + CST816S touch
  *
  * Entry point: initializes all peripherals and spawns FreeRTOS tasks.
  *
@@ -10,10 +11,19 @@
  *           Our tasks stay off it: SD/decode flash-cache pressure on core 0
  *           contributed to L2CAP congestion → A2DP stutter/stalls.
  *   Core 1: audio_task   — MP3 decode + output feed (prio 3)
- *   Core 1: input_task   — Touch polling + gestures (10ms, prio 2)
+ *   Core 1: input_task   — Buttons/encoder or touch polling (prio 2)
  *   Core 1: ui_task      — LVGL display refresh (~60fps, prio 1)
  *
- * Touch controls (the only physical control — no GPIOs left for buttons):
+ * PCB v3 controls (no Play button — the encoder push does that job):
+ *   Now Playing: push encoder = play/pause, turn = volume,
+ *                Next/Prev = next/previous track,
+ *                hold Next = cycle play mode, hold encoder = song list
+ *   Menus:       turn = move focus, push encoder = select,
+ *                Next/Prev = next/previous screen,
+ *                hold encoder = back (on the song list: to Now Playing)
+ *   The serial console ("help") works alongside them.
+ *
+ * ESP32-CAM touch controls (no GPIOs left for buttons):
  *   Now Playing: tap = play/pause, tap top bar = cycle play mode,
  *                swipe left/right = next/previous track,
  *                drag up/down = volume, long press = song list
@@ -152,7 +162,7 @@ void uiTask(void *param) {
 }
 
 // ═══════════════════════════════════════════════════════════
-// INPUT TASK (Core 1) — Touch gestures / debug console → events
+// INPUT TASK (Core 1) — Buttons/encoder, touch, debug console → events
 // ═══════════════════════════════════════════════════════════
 static void handleMenuScreenCycle(bool forward) {
     // Menu screen order: SONG_LIST → PLAYLISTS → SETTINGS → BLUETOOTH → NOW_PLAYING
@@ -175,7 +185,7 @@ void inputTask(void *param) {
     for (;;) {
         Input::poll();
 #if !TOUCH_ENABLED
-        DebugConsole::poll();   // serial commands stand in for touch (GPIO 1/3 are UART here)
+        DebugConsole::poll();   // GPIO 1/3 are the UART here, not the touch bus
 #endif
 
         while (Input::hasEvent()) {
@@ -194,6 +204,11 @@ void inputTask(void *param) {
                     case InputEvent::DRAG_UP:       evt = InputEvent::ENC_CW;     break;
                     default:                        evt = InputEvent::ENC_CCW;    break;
                 }
+            }
+
+            // Holding Next only means "play mode" where the mode is shown
+            if (evt == InputEvent::BTN_NEXT_HOLD) {
+                evt = onNowPlaying ? InputEvent::MODE_CYCLE : InputEvent::BTN_NEXT;
             }
 
             switch (evt) {
@@ -275,24 +290,26 @@ void inputTask(void *param) {
 // ═══════════════════════════════════════════════════════════
 
 void setup() {
+#ifdef PIN_FLASH_LED
     // The ESP32-CAM's white flash LED hangs off GPIO 4 through a transistor;
     // left floating it can glow. Hold it off.
     pinMode(PIN_FLASH_LED, OUTPUT);
     digitalWrite(PIN_FLASH_LED, LOW);
+#endif
 
-    // Serial works until Input::init() (step 5) gives GPIO 1/3 to the touch
-    // I2C bus — so every boot log below still prints in the normal build.
+    // With touch, serial works until Input::init() (step 5) gives GPIO 1/3 to
+    // the I2C bus — so every boot log below still prints in the normal build.
     Serial.begin(115200);
     delay(500);
     Serial.println("\n═══════════════════════════════════");
     Serial.println("  Pseudo Vinyl MP3 Player v2.0");
-    Serial.println("  ESP32-CAM + touch + A2DP");
+    Serial.println("  " BOARD_NAME);
     Serial.println("═══════════════════════════════════\n");
 
     Serial.printf("[Heap] boot start: free=%u largest=%u\n",
                   ESP.getFreeHeap(), ESP.getMaxAllocHeap());
 
-    // The ESP32-CAM's 4MB PSRAM carries the >4KB allocations (album art,
+    // PSRAM (4MB mapped on both boards) carries the >4KB allocations (album art,
     // big LVGL/FATFS blocks) — if it did not initialize, every heap figure
     // below reverts to the old razor-thin WROOM budget and the failures in
     // docs/MEMORY.md come straight back. Fail loudly rather than limping.
@@ -302,8 +319,8 @@ void setup() {
                       heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM));
     } else {
         Serial.println("[PSRAM] *** NOT FOUND *** — running on internal SRAM "
-                       "only. Check BOARD_HAS_PSRAM (set by board=esp32cam) "
-                       "and that this module really has PSRAM.");
+                       "only. Check BOARD_HAS_PSRAM and that this module "
+                       "really has PSRAM.");
     }
 
     // 1. Display
@@ -313,8 +330,8 @@ void setup() {
     Serial.printf("[Heap] after display+UI: free=%u largest=%u\n",
                   ESP.getFreeHeap(), ESP.getMaxAllocHeap());
 
-    // 2. Debug console (esp32cam-debug build only — in the normal build the
-    //    serial pins become the touch bus, see step 5)
+    // 2. Debug console (PCB v3 and esp32cam-debug — in the normal ESP32-CAM
+    //    build the serial pins become the touch bus, see step 5)
 #if !TOUCH_ENABLED
     DebugConsole::init();
 #endif
@@ -339,12 +356,14 @@ void setup() {
     //    largest=81908 on hardware (docs/MEMORY.md), well clear of the ~50KB
     //    the A2DP handshake needs later when a speaker actually connects.
     mountStorageAtBoot();
+#ifdef PIN_FLASH_LED
     digitalWrite(PIN_FLASH_LED, LOW);   // re-assert after the SDMMC pin setup
+#endif
     Serial.printf("[Heap] after storage mount: free=%u largest=%u\n",
                   ESP.getFreeHeap(), ESP.getMaxAllocHeap());
 
-    // 5. Touch input. LAST before the tasks on purpose: it ends Serial and
-    //    turns GPIO 1/3 into the I2C bus, so everything above gets logged.
+    // 5. Controls. LAST before the tasks on purpose: with touch it ends Serial
+    //    and turns GPIO 1/3 into the I2C bus, so everything above gets logged.
     Input::init();
 
     // 6. Spawn FreeRTOS tasks. Heap is tight after the BT stack + FATFS mount,

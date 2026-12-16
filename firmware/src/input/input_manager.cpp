@@ -3,6 +3,9 @@
 #if TOUCH_ENABLED
 #include "touch_cst816s.h"
 #endif
+#if BUTTONS_ENABLED
+#include "buttons_encoder.h"
+#endif
 
 // ── Event Queue ─────────────────────────────────────────────
 #define EVENT_QUEUE_SIZE 16
@@ -135,6 +138,8 @@ void Input::init() {
     Touch::begin(PIN_TOUCH_SDA, PIN_TOUCH_SCL, TOUCH_I2C_HZ);
     // Nothing to log to anymore; a missing/asleep controller is retried on
     // every poll, and the touchtest build shows the chip ID on screen.
+#elif BUTTONS_ENABLED
+    Controls::begin();
 #else
     Serial.println("[Input] Touch disabled (debug build) — use the serial console");
 #endif
@@ -162,6 +167,8 @@ void Input::poll() {
     } else if (ts != TState::IDLE) {
         onRelease();
     }
+#elif BUTTONS_ENABLED
+    Controls::poll();
 #endif
 }
 

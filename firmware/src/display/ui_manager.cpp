@@ -33,7 +33,7 @@ static std::vector<BtDevice> btDevices;                 // capped at MAX_BT_DEVI
 static String btStatus = "Off";
 
 // ── Input ───────────────────────────────────────────────────
-// Virtual keypad: fed by the debug serial console (focus/select keys).
+// Virtual keypad: fed by the encoder (PCB v3) and the serial console.
 static lv_indev_t *keypad_indev = nullptr;
 // Pointer: the CST816S touch panel (taps + drag-scrolling in lists).
 static lv_indev_t *touch_indev = nullptr;
@@ -719,7 +719,7 @@ static void doShowScreen(Screen screen) {
 void UI::init() {
     initStyles();
 
-    // Virtual keypad driven by the debug serial console
+    // Virtual keypad driven by the encoder (PCB v3) and the serial console
     static lv_indev_drv_t indev_drv;
     lv_indev_drv_init(&indev_drv);
     indev_drv.type = LV_INDEV_TYPE_KEYPAD;

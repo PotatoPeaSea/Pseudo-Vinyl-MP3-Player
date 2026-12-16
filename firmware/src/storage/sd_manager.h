@@ -1,5 +1,6 @@
 #pragma once
 #include <Arduino.h>
+#include <FS.h>
 #include <vector>
 
 /**
@@ -24,11 +25,14 @@ struct PlaylistInfo {
 };
 
 namespace Storage {
-    /// Initialize SD card on the SDMMC peripheral (1-bit mode)
+    /// Mount the SD card: SPI on PCB v3, SDMMC 1-bit on the ESP32-CAM
     bool init();
 
     /// Check if SD card is mounted
     bool isMounted();
+
+    /// The card's filesystem, whichever driver this board uses
+    fs::FS &fs();
 
     /// Scan for MP3 files, returns sorted list. Recurses into subfolders,
     /// so calling this on a playlist folder picks up songs in nested

@@ -58,9 +58,17 @@ The firmware will look for `<filename>.art` when loading album art for playback.
 # Spotify Sync (GUI)
 
 The desktop app (`python prescale_art_gui.py` or the packaged
-`PseudoVinylConverter` exe) has two tabs:
+`PseudoVinylConverter` exe) has three tabs:
 
 - **Album Art** — the classic drag-a-folder art pre-scaler described above.
+- **YouTube Music Sync** — paste YouTube Music (or YouTube) playlist/album
+  links, load them, and get the same SD-ready output as Spotify Sync. No
+  account or API key needed; each track is the exact video in the playlist,
+  so there's no search/matching step. Album name and cover art come from the
+  video's YouTube Music metadata. Private playlists (incl. Liked Music) need
+  sign-in cookies: pick your browser in the "cookies from" menu (Firefox is
+  the most reliable; Chromium browsers often fail on Windows while open).
+  Plain YouTube music videos work too, but their filename is the video title.
 - **Spotify Sync** — link your Spotify account, pick playlists, and the tool
   assembles ready-to-copy SD-card folders: it finds each track's audio on
   YouTube, downloads it as MP3, tags it, and writes the matching `.art`
@@ -73,12 +81,17 @@ The desktop app (`python prescale_art_gui.py` or the packaged
 ## Prerequisites
 
 - **Python deps**: `pip install -r requirements.txt` (adds `spotipy`,
-  `yt-dlp`, `requests`).
+  `yt-dlp[default]`, `requests`).
+- **A JavaScript runtime** on your `PATH` — Node.js or deno. YouTube now
+  requires a JS challenge to be solved before audio downloads; without a
+  runtime every download fails with HTTP 403. (Both sync tabs.)
 - **ffmpeg** on your `PATH` — required to extract MP3 audio. It is *not*
   bundled. Install it (Windows: `winget install Gyan.FFmpeg` or grab a build
   from https://www.gyan.dev/ffmpeg/builds/) and confirm `ffmpeg -version`
   works in a new terminal. The Sync tab reports a clear error if it's missing.
-- **A Spotify Client ID** — see below.
+- **A Spotify Client ID** (Spotify tab only) — see below. The Spotify
+  account that owns the developer app must have **Premium**, or every API
+  call returns 403.
 
 ## One-time Spotify app setup (required, incl. forks)
 
@@ -89,8 +102,9 @@ The Sync tab authenticates with a Spotify Developer app using the PKCE flow
 2. Under **Redirect URIs**, add exactly:
    `http://127.0.0.1:43813/callback`
    (Spotify requires the loopback literal `127.0.0.1` — not `localhost`.)
-3. Copy the app's **Client ID** into `spotify_sync/spotify_config.py`
-   (`SPOTIFY_CLIENT_ID`).
+3. Put the app's **Client ID** on one line in
+   `spotify_sync/spotify_client_id.txt` (git-ignored), or set the
+   `SPOTIFY_CLIENT_ID` environment variable.
 
 Login opens your browser once; the token is cached under
 `%APPDATA%\PseudoVinylConverter\` so subsequent runs link silently.

@@ -1,0 +1,8 @@
+Comment,Designator,Footprint,LCSC Part #,Note
+LiPo wires,J2,SolderWire-0.127sqmm_1x02_P3.7mm_D0.48mm_OD1mm,,hand-solder
+GC9A01 1.28in round TFT,J3,GC9A01_Header_1x07,,hand-solder
+DEBUG (UART + JTAG),J5,PinHeader_2x05_P2.54mm_Vertical,,hand-solder
+Power,SW1,SW_Slide_SPDT_Angled_CK_OS102011MA1Q,,hand-solder: C&K OS102011MA1Q
+EC11E encoder (vol / scroll / play),SW2,RotaryEncoder_Alps_EC11E-Switch_Vertical_H20mm,,hand-solder: Alps EC11E
+Next,SW3,SW_PUSH_6mm_H13mm,,hand-solder: 6x6 tact H13
+Prev,SW4,SW_PUSH_6mm_H13mm,,hand-solder: 6x6 tact H13

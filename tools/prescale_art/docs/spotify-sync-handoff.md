@@ -25,7 +25,7 @@ playlist/track metadata and album art (its API can't serve audio).
 ### New — `spotify_sync/` subpackage (pure logic, no GUI)
 | File | Role |
 |---|---|
-| `spotify_config.py` | Client ID, redirect URI, scopes, token-cache path. **Placeholder Client ID — must be set.** |
+| `spotify_config.py` | Redirect URI, scopes, token-cache path; loads the Client ID from `$SPOTIFY_CLIENT_ID` or git-ignored `spotify_client_id.txt`. |
 | `spotify_auth.py` | PKCE browser login via loopback `HTTPServer`; `login()`, `get_client()`, `is_linked()`, `unlink()`. |
 | `spotify_client.py` | `list_user_playlists()`, `get_playlist_tracks()`; `PlaylistSummary`/`TrackInfo` dataclasses. |
 | `youtube_search.py` | Query build, `ytsearch` metadata-only candidates, duration-gate + fuzzy scoring, `find_match()`. |
@@ -85,12 +85,34 @@ playlist/track metadata and album art (its API can't serve audio).
 
 ---
 
+## 2026-12-15: YouTube Music source added
+
+- New `spotify_sync/ytmusic_source.py` + `ytmusic_sync_gui.py` (a
+  `SpotifySyncTab` subclass). Playlists come from pasted links read by
+  yt-dlp; `TrackInfo.source_url` makes the pipeline skip search, and
+  `_apply_video_metadata` fills track/artist/album/cover from the download's
+  info dict. `sync_playlists(..., fetch_tracks=...)` makes the track source
+  pluggable. The Spotify tab was refactored into overridable hooks.
+- **Fix that took digging:** every download was HTTP 403 until yt-dlp was
+  upgraded with `[default]` extras (yt-dlp-ejs) *and* `js_runtimes` allowed
+  Node (yt-dlp only enables deno by default). See `JS_RUNTIMES` in
+  `youtube_download.py`. This affected the Spotify path too.
+- Verified: 2 tracks from the "Random Access Memories" album → 192 kbps MP3s
+  with correct title/artist/album/APIC, 115200-byte `.art` that decodes to
+  the clean square cover. GUI load flow tested headlessly. Not yet tested:
+  private playlists via browser cookies, the GUI on a real display, or the
+  output on the device.
+
 ## Remaining to verify (needs human)
 
 1. **Spotify login end-to-end** — *blocked on credentials.*
+   - 2026-12-15: Client ID set; browser PKCE login + token exchange **worked**.
+     First API call (`GET /v1/me`) returned 403 "Active premium subscription
+     required for the owner of the app". Blocked until the app owner's account
+     has Premium (can take a few hours to take effect after subscribing).
    - Register an app at https://developer.spotify.com/dashboard
    - Add redirect URI **exactly**: `http://127.0.0.1:43813/callback`
-   - Put the Client ID in `spotify_sync/spotify_config.py` (`SPOTIFY_CLIENT_ID`).
+   - Put the Client ID in `spotify_sync/spotify_client_id.txt` (git-ignored).
    - From `tools/prescale_art/`: `python spotify_sync_m1_test.py`
      — 1st run opens a browser; **2nd run must link silently** (token cache).
      Confirm playlist/track counts look right.
@@ -136,7 +158,7 @@ playlist/track metadata and album art (its API can't serve audio).
 ```bash
 cd tools/prescale_art
 pip install -r requirements.txt          # spotipy, yt-dlp, requests, etc.
-# 1. set SPOTIFY_CLIENT_ID in spotify_sync/spotify_config.py
+# 1. put your Client ID in spotify_sync/spotify_client_id.txt
 # 2. install ffmpeg, confirm `ffmpeg -version`
 python spotify_sync_m1_test.py           # verify auth + playlist fetch
 python prescale_art_gui.py               # full GUI: Spotify Sync tab

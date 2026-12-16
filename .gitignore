@@ -34,3 +34,12 @@ venv/
 **/_autosave-*
 # raw source models (the baked *_placed.stpZ copies are tracked)
 MP3PlayerPCB_v2/3d/*.step
+
+# Claude Code worktrees / local state
+.claude/
+
+# Local Spotify app Client ID (kept out of the repo)
+tools/prescale_art/spotify_sync/spotify_client_id.txt
+
+# Raw logic-analyzer exports (33MB; regenerate from docs/logic-captures/sigrok/)
+docs/logic-captures/csv/*.csv

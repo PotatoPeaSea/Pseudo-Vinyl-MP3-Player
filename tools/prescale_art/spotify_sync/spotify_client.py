@@ -29,6 +29,9 @@ class TrackInfo:
     duration_ms: int
     art_url: Optional[str]  # largest available cover, or None
     spotify_id: str
+    # Exact video to download. Set by non-Spotify sources (YouTube Music);
+    # when present the pipeline skips the YouTube search/match step.
+    source_url: Optional[str] = None
 
     @property
     def duration_s(self) -> float:

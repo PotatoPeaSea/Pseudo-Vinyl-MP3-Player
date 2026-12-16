@@ -7,5 +7,7 @@ spotipy>=2.24.0
 requests>=2.31.0
 # yt-dlp breaks periodically when YouTube changes its site — keep this loosely
 # pinned and bump it if the Spotify Sync tab starts failing to find/download
-# tracks. (`pip install -U yt-dlp`)
-yt-dlp>=2024.8.6
+# tracks. (`pip install -U "yt-dlp[default]"`)
+# [default] pulls in yt-dlp-ejs; downloads also need a JS runtime on PATH
+# (Node.js or deno), or YouTube answers HTTP 403.
+yt-dlp[default]>=2026.12.12

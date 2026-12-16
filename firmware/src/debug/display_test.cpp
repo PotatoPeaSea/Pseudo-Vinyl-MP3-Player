@@ -1,15 +1,17 @@
-// Display smoke test — standalone firmware, built only by [env:disptest].
+// Display smoke test — standalone firmware, built only by [env:pcbv3-disptest]
+// (PCB v3) and [env:disptest] (ESP32-CAM).
 // Talks to the GC9A01 through TFT_eSPI alone (no LVGL, SD, BT or input),
 // so it works with only the display wired. Uses the same TFT_eSPI pin
 // flags as the main firmware (platformio.ini).
 //
-//   pio run -e disptest -t upload && pio device monitor
+//   pio run -e pcbv3-disptest -t upload && pio device monitor
 //
 // Loops: solid red / green / blue / white fills (1 s each), then a test
 // card (colour bars, rings, crosshair, text, frame counter) for 5 s.
 #ifdef DISPLAY_TEST
 #include <Arduino.h>
 #include <TFT_eSPI.h>
+#include "config.h"   // checks the TFT pin flags against the board header
 
 static TFT_eSPI tft;
 

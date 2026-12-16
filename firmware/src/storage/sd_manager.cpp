@@ -1,29 +1,74 @@
 #include "sd_manager.h"
 #include "../config.h"
+#if SD_USE_SPI
+#include <SPI.h>
+#include <SD.h>
+#define SD_CARD SD
+#else
 #include <SD_MMC.h>
+#define SD_CARD SD_MMC
+#endif
 #include <esp_heap_caps.h>  // heap_caps_get_largest_free_block (PSRAM headroom check)
 
 static bool mounted = false;
 
-// ── Public API ──────────────────────────────────────────────
+// ── Mounting (per board) ────────────────────────────────────
 
-bool Storage::init() {
-    // 1-bit SDMMC, not SPI — see config.h's SD Card block for why
+#if SD_USE_SPI
+// Own SPIClass on HSPI: TFT_eSPI uses VSPI, through the global `SPI` object
+// that SD.begin() would otherwise pick by default.
+static SPIClass sdSPI(HSPI);
+
+static bool mountCard() {
+    sdSPI.begin(PIN_SD_SCK, PIN_SD_MISO, PIN_SD_MOSI, PIN_SD_CS);
+    if (SD.begin(PIN_SD_CS, sdSPI, SD_SPI_HZ)) return true;
+    Serial.printf("[SD] No mount at %d MHz, retrying at %d MHz\n",
+                  SD_SPI_HZ / 1000000, SD_SPI_HZ_SLOW / 1000000);
+    return SD.begin(PIN_SD_CS, sdSPI, SD_SPI_HZ_SLOW);
+}
+#else
+static bool mountCard() {
+    // 1-bit SDMMC, not SPI — see board_esp32cam.h's SD Card block for why
     // PIN_SD_CLK/CMD/D0 aren't passed here: on classic ESP32 the SDMMC
     // peripheral's pins are fixed in the IOMUX (14/15/2), setPins() is a
     // GPIO-matrix-only API this chip doesn't support, so begin() just uses
     // the hardware default, which already matches those constants.
-    if (!SD_MMC.begin("/sdcard", /*mode1bit=*/true)) {
+    //
+    // ESP32-CAM: the onboard slot's DAT3 pin is wired to GPIO 13, which is
+    // also the display's SCLK. A card that sees DAT3 (= its CS) LOW during
+    // CMD0 drops into SPI mode and the SDMMC mount fails — and SPI mode-0
+    // SCLK idles LOW once TFT_eSPI is up. So park GPIO 13 HIGH as a plain
+    // GPIO for the mount, then hand it back to the VSPI clock TFT_eSPI uses.
+    // (Afterwards the card is in SD mode and ignores DAT3 toggling; IDF
+    // only drives DAT3 itself in 4-bit mode.) No display traffic can race
+    // this: it runs in setup(), before the UI task exists.
+    pinMode(PIN_TFT_SCLK, OUTPUT);
+    digitalWrite(PIN_TFT_SCLK, HIGH);
+    delay(2);
+    bool ok = SD_MMC.begin("/sdcard", /*mode1bit=*/true);
+    pinMatrixOutAttach(PIN_TFT_SCLK, VSPICLK_OUT_IDX, false, false);
+    return ok;
+}
+#endif
+
+// ── Public API ──────────────────────────────────────────────
+
+bool Storage::init() {
+    if (!mountCard()) {
         Serial.println("[SD] Mount FAILED");
         mounted = false;
         return false;
     }
 
-    uint64_t totalBytes = SD_MMC.totalBytes() / (1024 * 1024);
-    uint64_t usedBytes = SD_MMC.usedBytes() / (1024 * 1024);
+    uint64_t totalBytes = SD_CARD.totalBytes() / (1024 * 1024);
+    uint64_t usedBytes = SD_CARD.usedBytes() / (1024 * 1024);
     Serial.printf("[SD] Mounted — %llu MB used / %llu MB total\n", usedBytes, totalBytes);
     mounted = true;
     return true;
+}
+
+fs::FS &Storage::fs() {
+    return SD_CARD;
 }
 
 bool Storage::isMounted() {
@@ -53,7 +98,7 @@ static void scanDir(File dir, std::vector<SongInfo> &songs) {
 
                     // Check for .art file
                     String artPath = info.filepath.substring(0, info.filepath.length() - 4) + ".art";
-                    info.hasArt = SD_MMC.exists(artPath);
+                    info.hasArt = SD_CARD.exists(artPath);
 
                     songs.push_back(info);
                 }
@@ -66,7 +111,7 @@ static void scanDir(File dir, std::vector<SongInfo> &songs) {
 std::vector<SongInfo> Storage::scanMusic(const char *rootPath) {
     std::vector<SongInfo> songs;
 
-    File root = SD_MMC.open(rootPath);
+    File root = SD_CARD.open(rootPath);
     if (!root || !root.isDirectory()) {
         Serial.println("[SD] Failed to open root directory");
         return songs;
@@ -105,7 +150,7 @@ std::vector<PlaylistInfo> Storage::scanPlaylists(const char *rootPath) {
     all.path = rootPath;
     lists.push_back(all);
 
-    File root = SD_MMC.open(rootPath);
+    File root = SD_CARD.open(rootPath);
     if (!root || !root.isDirectory()) {
         Serial.println("[SD] scanPlaylists: failed to open root directory");
         return lists;
@@ -140,7 +185,7 @@ std::vector<PlaylistInfo> Storage::scanPlaylists(const char *rootPath) {
 uint8_t* Storage::loadArtFile(const String &mp3Path, size_t &outSize) {
     String artPath = mp3Path.substring(0, mp3Path.length() - 4) + ".art";
 
-    File f = SD_MMC.open(artPath, FILE_READ);
+    File f = SD_CARD.open(artPath, FILE_READ);
     if (!f) {
         Serial.printf("[SD] No art file at %s\n", artPath.c_str());
         outSize = 0;

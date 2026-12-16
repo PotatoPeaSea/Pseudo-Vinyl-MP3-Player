@@ -1,4 +1,5 @@
-// Pin continuity test — standalone firmware, built only by [env:pintest].
+// ESP32-CAM pin continuity test — standalone firmware, built only by
+// [env:pintest]. PCB v3 has its own: pin_test_v3.cpp, [env:pcbv3-pintest].
 // Drive each wired GPIO high/low one at a time and probe it with a
 // multimeter / LED at the far end of the wire (the display/SD/button side).
 //
@@ -19,22 +20,17 @@
 
 struct TestPin { uint8_t gpio; const char* name; bool inputOnly; };
 
+// ESP32-CAM map. TFT CS/RST are hard-wired (no GPIO). The touch I2C pins
+// (GPIO 1/3) are missing on purpose: they ARE this test's serial link —
+// use the touchtest build to check them instead.
 static const TestPin PINS[] = {
     {PIN_TFT_MOSI, "TFT MOSI/SDA", false},
     {PIN_TFT_SCLK, "TFT SCLK/SCL", false},
-    {PIN_TFT_CS,   "TFT CS",       false},
-    {PIN_TFT_DC,   "TFT DC",       false},
-    {PIN_TFT_RST,  "TFT RST",      false},
-    {PIN_SD_CLK,   "SD CLK",       false},
-    {PIN_SD_CMD,   "SD CMD",       false},
-    {PIN_SD_D0,    "SD D0",        false},
-    {PIN_ENC_A,    "ENC A",        false},
-    {PIN_ENC_B,    "ENC B",        false},
-    {PIN_ENC_SW,   "ENC SW",       false},
-    {PIN_BTN_PLAY, "BTN PLAY",     false},
-    {PIN_BTN_NEXT, "BTN NEXT",     false},
-    {PIN_BTN_PREV, "BTN PREV",     false},
-    {PIN_BATT_ADC, "BATT ADC",     true},   // GPIO 34 is input-only
+    {PIN_TFT_DC,   "TFT DC (also BOOT)", false},
+    {PIN_SD_CLK,   "SD CLK (onboard slot)", false},
+    {PIN_SD_CMD,   "SD CMD (onboard slot)", false},
+    {PIN_SD_D0,    "SD D0 (onboard slot)",  false},
+    {PIN_FLASH_LED,"FLASH LED (bright!)",   false},
 };
 static const int N = sizeof(PINS) / sizeof(PINS[0]);
 

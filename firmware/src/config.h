@@ -1,22 +1,10 @@
 #pragma once
 /**
  * Pseudo Vinyl MP3 Player — Hardware Configuration
- * Board: ESP32-WROVER N4R8 (classic ESP32, 4MB flash, 8MB PSRAM)
  *
- * Pin rules for this module:
- *  - GPIO 6-11 are flash — never use
- *  - GPIO 16/17 are the PSRAM CS/CLK lines on WROVER — never use.
- *  - GPIO 12 (MTDI) strapping: a pull-up at boot bricks flash voltage —
- *    left unused. No longer at risk from the SD card either: SD moved to
- *    the SDMMC peripheral's 1-bit mode (below), which doesn't touch it.
- *  - GPIO 34/35/36/39 are INPUT-ONLY, no internal pull-ups
- *  - ADC2 pins can't do analogRead while Bluetooth is on → battery on ADC1
- *  - SD card uses the SDMMC peripheral, not SPI — on classic ESP32 its
- *    CLK/CMD/D0-D3 pins are fixed in the IOMUX (not GPIO-matrix routable,
- *    unlike the display's SPI pins below), so GPIO 14/15/2 aren't a free
- *    choice — see the SD Card block.
- *  - GPIO 0 is now unused by this design (it was the display's MOSI pin in
- *    an earlier revision — a boot-strapping pin, moved off deliberately).
+ * Pins and per-board features live in one header per board; the PlatformIO
+ * environment picks it with -DBOARD_PCB_V3 or -DBOARD_ESP32CAM. Everything
+ * below the includes is shared by both.
  */
 
 // ── Feature Flags ───────────────────────────────────────────
@@ -24,63 +12,36 @@
 #define BT_ENABLED          1
 #endif
 
-// Debug run mode: serial console simulates buttons/encoder (no hardware
-// needed). Enable by building the esp32dev-debug environment.
+// Debug run mode, ESP32-CAM only: its touch controller and serial port share
+// GPIO 1/3, so DEBUG_MODE turns touch OFF and the serial console on. Build
+// esp32cam-debug. PCB v3 has a free UART and always runs the console.
 #ifndef DEBUG_MODE
 #define DEBUG_MODE          0
 #endif
 
+// ── Board ───────────────────────────────────────────────────
+#if defined(BOARD_PCB_V3)
+#include "board/board_pcb_v3.h"
+#elif defined(BOARD_ESP32CAM)
+#include "board/board_esp32cam.h"
+#else
+#error "No board selected: build with pio run -e pcbv3 (or esp32cam)"
+#endif
+
 // ── Display: GC9A01 (240×240 round IPS) ─────────────────────
-// NOTE: pins are duplicated in platformio.ini TFT_eSPI build flags —
-// keep both in sync!
-//
-// Routed through the GPIO matrix (none of these are VSPI/HSPI IOMUX-native
-// pins), same as before — see platformio.ini's SPI_FREQUENCY note if the
-// panel tears or shows garbage. No strapping-pin caution needed on this
-// revision: none of MOSI/SCLK/CS/DC/RST below are boot-strap pins.
 #define DISPLAY_WIDTH       240
 #define DISPLAY_HEIGHT      240
-#define PIN_TFT_MOSI        23      // SDA
-#define PIN_TFT_SCLK        19      // SCL
-#define PIN_TFT_CS          22
-#define PIN_TFT_DC          21
-#define PIN_TFT_RST         27
-// Display module has no backlight pin (BL hardwired on-board); brightness
-// control is unavailable.
 
-// ── SD Card (SDMMC peripheral, 1-bit mode) ──────────────────
-// Moved off SPI/HSPI to the ESP32's dedicated SDMMC peripheral (see
-// sd_manager.cpp — SD_MMC library, not SD/SPI). On classic ESP32 the
-// SDMMC pins are fixed in the IOMUX and NOT GPIO-matrix routable, so
-// these three are the only usable values, not a preference:
-#define PIN_SD_CLK          14
-#define PIN_SD_CMD          15
-#define PIN_SD_D0           2
-// 1-bit mode only uses the three pins above — D1/D2/D3 (GPIO 4/12/13 on
-// this SoC) stay fully free for other use. In particular this is why
-// GPIO 12's old strapping caution no longer applies: nothing drives it.
-
-// ── Audio: Bluetooth A2DP only ──────────────────────────────
-// Wired I2S/PCM5102 output was removed back on the no-PSRAM WROOM-32: the
-// Classic-BT + A2DP stack (~108KB) plus SD/FATFS + LVGL UI left no room for
-// a second output path. Output is Bluetooth-only. The WROVER's PSRAM would
-// now make a second path affordable, but re-adding it is out of scope here
-// and the pins were reclaimed for the rewired display/SD.
-
-// ── Rotary Encoder (KY-040) ─────────────────────────────────
-#define PIN_ENC_A           32
-#define PIN_ENC_B           33
-#define PIN_ENC_SW          5       // moved off 27 — now TFT RST
-                                    // (GPIO 5 freed when TFT SCLK moved to 19)
-
-// ── Buttons ─────────────────────────────────────────────────
-#define PIN_BTN_PLAY        13
-#define PIN_BTN_NEXT        18      // moved off 14 — now SD CLK (SDMMC)
-                                    // (GPIO 18 freed when SD moved off SPI)
-#define PIN_BTN_PREV        4
-
-// ── Battery voltage divider (ADC1_CH6 — usable with BT on) ──
-#define PIN_BATT_ADC        34
+// TFT_eSPI takes its pins from build flags, so each board's TFT pins exist
+// twice: in its board header and in platformio.ini. Fail the build if they
+// ever disagree.
+#if TFT_MOSI != PIN_TFT_MOSI || TFT_SCLK != PIN_TFT_SCLK || \
+    TFT_CS != PIN_TFT_CS || TFT_DC != PIN_TFT_DC || TFT_RST != PIN_TFT_RST
+#error "TFT pins in platformio.ini do not match the board header"
+#endif
+#if TFT_MISO < 0
+#error "TFT_MISO must be a real unused pin, not -1 (docs/HANDOFF.md section 7)"
+#endif
 
 // ── Bluetooth ───────────────────────────────────────────────
 #define BT_DEVICE_NAME      "Pseudo Vinyl"
@@ -111,15 +72,9 @@
 #define MAX_PLAYLISTS       8
 
 // ── Album Art ───────────────────────────────────────────────
-// 240×240 RGB565 (112.5KB) — the display's native resolution, and the
-// largest size the pre-scaler tool has ever produced, so no .art file is
-// ever rejected on size grounds. The vinyl label still renders at 90px
-// (lv_img_set_zoom downscales at display time), so this cap is purely
-// about accepting whatever the tool wrote, not a rendering size. Raised
-// from 90 on the no-PSRAM WROOM-32: that board's 240×240 buffer (113KB)
-// couldn't fit next to the BT stack, but the WROVER's PSRAM absorbs
-// allocations this size automatically (anything >4KB lands in PSRAM, see
-// docs/MEMORY.md "Board change: WROOM-32 → WROVER N4R8").
+// 240×240 RGB565 (112.5KB) — the display's native resolution. Both
+// boards map 4MB of PSRAM, and allocations >4KB land there automatically (see
+// docs/MEMORY.md "Board change: WROOM-32 → WROVER N4R8" — same mechanism).
 #define ART_MAX_SIDE        240
 #define ART_MAX_BYTES       (ART_MAX_SIDE * ART_MAX_SIDE * 2)
 
@@ -129,5 +84,3 @@
                                       // jump looked jittery even at a
                                       // confirmed 60Hz redraw (LV_DISP_DEF_REFR_PERIOD)
 #define UI_REFRESH_MS        16      // ~60fps LVGL tick
-#define INPUT_POLL_MS        5       // Button/encoder poll interval
-#define DEBOUNCE_MS          50      // Button debounce

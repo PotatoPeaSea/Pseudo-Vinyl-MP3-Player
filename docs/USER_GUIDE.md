@@ -1,6 +1,6 @@
 # Pseudo Vinyl MP3 Player — User Guide
 
-Everything you need to load music, pair your earbuds, and use the player day-to-day. For build instructions and internals, see the [README](../README.md); for hardware wiring, see the [README's Wiring section](../README.md#wiring) (the authoritative source is `firmware/src/config.h` — the [PRD](PRD.md) wiring table predates the current board and is out of date).
+Everything you need to load music, pair your earbuds, and use the player day-to-day. For build instructions and internals, see the [README](../README.md); for hardware wiring, see the [README's Wiring section](../README.md#wiring) (the authoritative source is `firmware/src/board/` — the [PRD](PRD.md) wiring table predates the current board and is out of date).
 
 ---
 
@@ -36,26 +36,26 @@ Everything you need to load music, pair your earbuds, and use the player day-to-
 
 ## 3. Controls
 
-Three buttons and a rotary encoder. What they do depends on which screen you're on:
+A rotary encoder you can push, plus Next and Previous buttons. There is no separate Play button. What they do depends on which screen you're on. (For the ESP32-CAM touch version, see [its controls](ESP32CAM_TOUCH.md#touch-controls).)
 
 ### On the Now Playing screen
 
 | Control | Action |
 |---|---|
-| **Play button** (short press) | Play / pause |
-| **Next button** | Next track |
-| **Previous button** | Restart track (if >3s in), otherwise previous track |
-| **Encoder — rotate** | Volume up / down |
-| **Encoder — press** | Cycle play mode: Normal → Shuffle → Repeat All → Repeat One |
+| **Encoder — turn** | Volume up / down |
+| **Encoder — push** | Play / pause |
+| **Encoder — hold** (0.65 s) | Back to the Library |
+| **Next / Previous** | Next / previous track |
+| **Next — hold** | Cycle play mode: Normal → Shuffle → Repeat All → Repeat One |
 
 ### In menus (Library, Playlists, Settings, Bluetooth)
 
 | Control | Action |
 |---|---|
-| **Encoder — rotate** | Move the highlight up / down the list |
-| **Play button** | Select the highlighted item |
-| **Next / Previous buttons** | Switch between screens |
-| **Encoder — press** | Go back |
+| **Encoder — turn** | Move the highlight up / down the list |
+| **Encoder — push** | Select the highlighted item |
+| **Encoder — hold** | Back to the Library (from the Library: to Now Playing) |
+| **Next / Previous** | Switch between screens |
 
 ### Screen order
 
@@ -70,7 +70,7 @@ Library  →  Playlists  →  Settings  →  Bluetooth  →  Now Playing  →  (
 ## 4. The Screens
 
 ### 🎵 Library (start screen)
-A scrollable list of MP3s (up to 15), sorted alphabetically. This is "All Songs" — the currently active playlist, which defaults to everything on the card. Songs with album art show a picture icon. Rotate the encoder to browse, press **Play** to start a song — you'll jump to Now Playing.
+A scrollable list of MP3s (up to 15), sorted alphabetically. This is "All Songs" — the currently active playlist, which defaults to everything on the card. Songs with album art show a picture icon. Turn the encoder to browse, push it to start a song — you'll jump to Now Playing.
 
 ### 🗂 Playlists
 One entry per top-level folder on the SD card, plus "All Songs" at the top (always available, even with no folders). Selecting a playlist rescans that folder and swaps it into the Library screen — the currently playing song stops if it belonged to a different playlist.
@@ -92,7 +92,7 @@ Shows connection status and a live list of discovered audio devices. See the nex
 
 1. Put your earbuds/speaker in **pairing mode**.
 2. Go to the **Bluetooth** screen. The player scans continuously — nearby devices appear in the list within a few seconds ("Searching…" shows while the list is empty).
-3. Rotate the encoder to highlight your device and press **Play** to select it. The status line shows "Connecting…", then "Connected".
+3. Turn the encoder to highlight your device and push it to select it. The status line shows "Connecting…", then "Connected".
 4. Play a song. Audio now streams to your earbuds.
 
 **Auto-reconnect:** the player remembers your device and reconnects to it automatically on every boot — you only pair once. To switch to different earbuds, just pick another device from the Bluetooth list.
@@ -113,8 +113,8 @@ Shows connection status and a live list of discovered audio devices. See the nex
 
 ## 7. Charging & Power
 
-- Charge via the **USB-C** port (TP4056, ~1A). Charging works while powered off.
-- The **slide switch** hard-disconnects the battery — use it for storage or transport.
+- Charge via the **USB-C** port (about 0.6 A on PCB v3). Charging works while powered off.
+- The **slide switch** turns the player off. On PCB v3 the battery stays connected to the charger, so it still charges.
 - Battery life target is ≥4 hours of Bluetooth playback (depends on the cell fitted).
 
 ---
@@ -124,13 +124,13 @@ Shows connection status and a live list of discovered audio devices. See the nex
 | Symptom | Likely cause / fix |
 |---|---|
 | **"No SD card!" on boot / empty Library** | Card not FAT32, not inserted fully, or inserted after boot. Power-cycle with the card in. |
-| **Board won't boot at all with SD module wired** | If your SD module has a pull-up wired to GPIO 12, it must not be connected there. See the wiring notes in the [README](../README.md#wiring) (`firmware/src/config.h` is the authoritative pin source). |
+| **Board won't boot at all with SD module wired** | If your SD module has a pull-up wired to GPIO 12, it must not be connected there. See the wiring notes in the [README](../README.md#wiring) (`firmware/src/board/` is the authoritative pin source). |
 | **My earbuds never appear in the list** | Make sure they're in *pairing* mode (not just on), and close to the player. Some devices only advertise for ~60s — re-enter pairing mode. |
 | **Connected, but no sound** | Check a song is actually playing (Now Playing shows the spinning record) and volume isn't at 0. |
 | **Music sounds too fast/slow** | The file isn't 44.1 kHz — re-encode it to 44.1 kHz. |
 | **Songs play but art shows a plain gold label** | No `.art` file next to the MP3, or the art file is larger than 240×240 / corrupt. Re-run the pre-scaler tool (`--force` to regenerate); check the serial log for the exact reason. |
 | **Playback "frozen"** | No Bluetooth sink connected — playback holds until your earbuds connect. |
-| **Wrong/garbled colors on screen** | SPI wiring issue on the display (check MOSI/SCLK/DC against `config.h`), or drop `SPI_FREQUENCY` from 40MHz to 27MHz — both display and SD are GPIO-matrix routed on this board, which makes 40MHz more marginal than an IOMUX-native pin would be. |
+| **Wrong/garbled colors on screen** | SPI wiring issue on the display (check MOSI/SCLK/DC against `firmware/src/board/`), or drop `SPI_FREQUENCY` from 40MHz to 27MHz — both display and SD are GPIO-matrix routed on this board, which makes 40MHz more marginal than an IOMUX-native pin would be. |
 | **Volume knob scrolls instead of changing volume** | You're on a menu screen — volume control is on Now Playing only. |
 
 Still stuck? Connect USB and open a serial monitor at **115200 baud** — the firmware logs every boot step (`[SD]`, `[BT]`, `[Audio]`, `[UI]`) and most failures are named explicitly there.

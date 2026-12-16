@@ -120,33 +120,25 @@ protect** — only a public **Client ID**.
 
 ### Paste the Client ID into the tool
 
-Open this file in a text editor:
+Create a plain text file at
 
 ```
-tools/prescale_art/spotify_sync/spotify_config.py
+tools/prescale_art/spotify_sync/spotify_client_id.txt
 ```
 
-Near the top, find this line:
+containing just your Client ID on one line, and save it. (Or set the
+`SPOTIFY_CLIENT_ID` environment variable instead.) That's the only setup
+step. Until it's set, the **Link Spotify Account** button reports that no
+Client ID is configured.
 
-```python
-SPOTIFY_CLIENT_ID = "REPLACE_WITH_YOUR_SPOTIFY_CLIENT_ID"
-```
-
-Replace the placeholder text with your Client ID (keep the quotes):
-
-```python
-SPOTIFY_CLIENT_ID = "a1b2c3d4e5f6...your actual id..."
-```
-
-Save the file. That's the only edit you need. Until this is set, the **Link
-Spotify Account** button reports that no Client ID is configured.
-
-> **Why is it safe to paste this into a source file?** With PKCE there is no
-> client *secret*. The Client ID just identifies the app; it can't be used to
-> access your account without you completing the browser login. At
-> personal/family scale, one shared Client ID for everyone is fine. (If you
-> ever fork/share the project, each maintainer can register their own app and
-> swap this one line — the instructions are also in the file's header.)
+> **Why a separate file?** It is listed in `.gitignore`, so your Client ID
+> never ends up in the repository. With PKCE there is no client *secret*,
+> and the ID alone can't access your account, but there's no reason to
+> publish it either.
+>
+> **Premium required.** Spotify only serves API requests for apps whose
+> owner has an active Premium subscription; without it every request
+> returns 403.
 
 ---
 
@@ -313,7 +305,7 @@ menu.
 
 | Symptom | Cause / fix |
 |---|---|
-| **Link button says "No Spotify Client ID configured"** | You haven't set `SPOTIFY_CLIENT_ID` in `spotify_sync/spotify_config.py`. See [section 2](#2-where-the-api-key-goes). |
+| **Link button says "No Spotify Client ID configured"** | `spotify_sync/spotify_client_id.txt` is missing or empty (and `SPOTIFY_CLIENT_ID` isn't set). See [section 2](#2-where-the-api-key-goes). |
 | **Browser opens but login fails / "redirect URI mismatch"** | The redirect URI in your Spotify app must be exactly `http://127.0.0.1:43813/callback` — check for typos, `localhost` instead of `127.0.0.1`, or a wrong port. |
 | **"Could not start the local login server on port 43813"** | Another copy of the app (or something else) is using that port. Close the other window and retry. |
 | **Login "timed out after 120s"** | The browser flow wasn't completed in time. Click **Link Spotify Account** again and finish logging in promptly. |

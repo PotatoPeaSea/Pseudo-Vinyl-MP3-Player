@@ -1,25 +1,39 @@
 """
 Spotify app configuration + token-cache location.
 
-PKCE (Proof Key for Code Exchange) flow: no client secret is needed or
-shipped, so the Client ID below is safe to bake into the public source.
-It identifies *one* Spotify Developer app registered by the project owner;
-at personal/family scale a single shared app is fine.
+PKCE (Proof Key for Code Exchange) flow: no client secret is needed. The
+Client ID is still kept out of the repo: it is read from the
+SPOTIFY_CLIENT_ID environment variable, or else from a git-ignored
+`spotify_client_id.txt` next to this file.
 
-── For fork maintainers ──────────────────────────────────────────────────
-If you fork this project and want your own Spotify app:
-  1. Create an app at https://developer.spotify.com/dashboard
+── Setting it up ─────────────────────────────────────────────────────────
+  1. Create an app at https://developer.spotify.com/dashboard (the account
+     that owns it needs Spotify Premium, or every API call returns 403).
   2. Under "Redirect URIs", add exactly:  http://127.0.0.1:43813/callback
      (Spotify requires the loopback IP literal 127.0.0.1 — NOT "localhost".)
-  3. Swap SPOTIFY_CLIENT_ID below for your app's Client ID.
+  3. Put the app's Client ID in spotify_sync/spotify_client_id.txt (one
+     line), or set the SPOTIFY_CLIENT_ID environment variable.
 Nothing else needs to change.
 """
 
 import os
 from pathlib import Path
 
-# Public PKCE Client ID — safe to commit (no secret involved). See header.
-SPOTIFY_CLIENT_ID = "REPLACE_WITH_YOUR_SPOTIFY_CLIENT_ID"
+CLIENT_ID_FILE = Path(__file__).with_name("spotify_client_id.txt")
+
+
+def _load_client_id() -> str:
+    env = os.environ.get("SPOTIFY_CLIENT_ID", "").strip()
+    if env:
+        return env
+    try:
+        return CLIENT_ID_FILE.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+# Empty until configured (see header). Never hard-code it here.
+SPOTIFY_CLIENT_ID = _load_client_id()
 
 # Loopback redirect for the PKCE flow. Must be registered verbatim in the
 # Spotify app dashboard. Port is fixed (not ephemeral) so the registered URI

@@ -18,6 +18,13 @@ except ImportError as e:  # pragma: no cover - import guard
     ) from e
 
 
+# YouTube streams need a JS challenge solved before they'll download (else
+# HTTP 403). yt-dlp only enables deno by default; allow whichever of these is
+# installed (Node.js is the common one on Windows). Needs `yt-dlp[default]`,
+# which pulls in the yt-dlp-ejs solver scripts.
+JS_RUNTIMES = {"deno": {}, "node": {}, "bun": {}}
+
+
 class FfmpegMissingError(RuntimeError):
     """ffmpeg is not on PATH — required to extract MP3 audio."""
 
@@ -35,12 +42,15 @@ def download_audio(
     out_path: Path,
     on_progress: Optional[Callable[[float], None]] = None,
     mp3_quality: str = "192",
+    info_out: Optional[dict] = None,
 ) -> Path:
     """
     Download the audio track at `url` and write an MP3 to exactly `out_path`
     (extension included). Returns out_path on success.
 
     on_progress: optional callable(fraction_0_to_1) for UI progress.
+    info_out: optional dict, filled with yt-dlp's metadata for the video
+              (track, artist, album, thumbnail, ...).
 
     Raises FfmpegMissingError if ffmpeg is absent, DownloadError otherwise.
     """
@@ -71,6 +81,7 @@ def download_audio(
     opts = {
         "quiet": True,
         "no_warnings": True,
+        "noprogress": True,
         "noplaylist": True,
         "format": "bestaudio/best",
         "outtmpl": str(stem) + ".%(ext)s",
@@ -82,11 +93,14 @@ def download_audio(
             }
         ],
         "progress_hooks": [_hook],
+        "js_runtimes": JS_RUNTIMES,
     }
 
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
-            ydl.download([url])
+            info = ydl.extract_info(url, download=True)
+        if info_out is not None and info:
+            info_out.update(ydl.sanitize_info(info))
     except yt_dlp.utils.DownloadError as e:
         raise DownloadError(f"yt-dlp failed for {url}: {e}") from e
 

@@ -18,9 +18,10 @@
  * footprint). showScreen() is safe from any task/callback: the actual
  * rebuild is deferred to the next UI::update() on the UI task.
  *
- * Navigation: a virtual LVGL keypad — the input task forwards encoder
- * turns as LV_KEY_NEXT/PREV and the select button as LV_KEY_ENTER via
- * sendKey().
+ * Navigation: a virtual LVGL keypad takes LV_KEY_NEXT/PREV/ENTER via
+ * sendKey(), from the encoder on PCB v3 and from the serial console. On the
+ * ESP32-CAM the CST816S touch panel is an LVGL pointer indev as well (tap
+ * items, drag lists — see input_manager.h for how gestures claim touches).
  */
 
 enum class Screen : uint8_t {

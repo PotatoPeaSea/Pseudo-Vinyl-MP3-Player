@@ -49,7 +49,7 @@ static size_t id3TagSize = 0;
 static Preferences audioPrefs;
 
 // Not owned — points at the app-lifetime library in main.cpp (no RAM copy)
-static const std::vector<SongInfo> *playlist = nullptr;
+static const SongList *playlist = nullptr;
 static volatile int currentIdx = -1;
 static volatile bool playing = false;
 
@@ -70,8 +70,10 @@ static size_t playlistSize() {
     return playlist ? playlist->size() : 0;
 }
 
-// Shuffle order (uint8_t — MAX_SONGS is well under 256)
-static std::vector<uint8_t> shuffleOrder;
+// Shuffle order. uint16_t so MAX_SONGS can go past 255 (LVGL and the song
+// list live in PSRAM). Song indexes everywhere else are int/size_t.
+static_assert(MAX_SONGS <= 65535, "shuffleOrder is uint16_t");
+static std::vector<uint16_t, PsramAllocator<uint16_t>> shuffleOrder;
 static int shufflePos = 0;
 
 static void buildShuffleOrder() {
@@ -169,9 +171,9 @@ static void doPlay(int index) {
     currentIdx = index;
     const SongInfo &song = (*playlist)[currentIdx];
 
-    curFile = Storage::fs().open(song.filepath.c_str(), FILE_READ);
+    curFile = Storage::fs().open(song.filepath, FILE_READ);
     if (!curFile) {
-        Serial.printf("[Audio] FAILED to open: %s\n", song.filepath.c_str());
+        Serial.printf("[Audio] FAILED to open: %s\n", song.filepath);
         return;
     }
     curFileSize = curFile.size();
@@ -291,7 +293,7 @@ void AudioMgr::loop() {
     }
 }
 
-void AudioMgr::setPlaylist(const std::vector<SongInfo> *songs) {
+void AudioMgr::setPlaylist(const SongList *songs) {
     playlist = songs;
     currentIdx = -1;
     playing = false;

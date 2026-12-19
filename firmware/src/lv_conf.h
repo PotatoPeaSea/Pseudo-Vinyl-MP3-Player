@@ -12,12 +12,27 @@
 #define LV_COLOR_DEPTH          16
 #define LV_COLOR_16_SWAP        1       /* Byte-swap for SPI displays */
 
-/* Memory */
-#define LV_MEM_CUSTOM           1       /* Use stdlib malloc/free */
+/* Memory: LVGL's heap lives in PSRAM (display/lv_mem_psram.c), falling back
+ * to internal RAM only if PSRAM is full. Plain malloc kept every widget
+ * internal (allocations under 4KB never go to PSRAM on this framework), and
+ * internal RAM is what the A2DP handshake needs. The display draw buffer is
+ * allocated separately in internal DMA RAM and is not affected.
+ * Build with -DLV_MEM_PSRAM=0 to go back to plain malloc (A/B testing). */
+#ifndef LV_MEM_PSRAM
+#define LV_MEM_PSRAM            1
+#endif
+#define LV_MEM_CUSTOM           1
+#if LV_MEM_PSRAM
+#define LV_MEM_CUSTOM_INCLUDE   <display/lv_mem_psram.h>
+#define LV_MEM_CUSTOM_ALLOC     lv_psram_malloc
+#define LV_MEM_CUSTOM_FREE      lv_psram_free
+#define LV_MEM_CUSTOM_REALLOC   lv_psram_realloc
+#else
 #define LV_MEM_CUSTOM_INCLUDE   <stdlib.h>
 #define LV_MEM_CUSTOM_ALLOC     malloc
 #define LV_MEM_CUSTOM_FREE      free
 #define LV_MEM_CUSTOM_REALLOC   realloc
+#endif
 
 /* Display resolution */
 #define LV_HOR_RES_MAX          240

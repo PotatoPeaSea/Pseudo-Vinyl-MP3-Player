@@ -4,8 +4,10 @@
 #include "../storage/sd_manager.h"
 #include "../bluetooth/bt_manager.h"
 #include "../input/input_manager.h"
+#include "../debug/heap_report.h"
 #include <lvgl.h>
 #include <Arduino.h>
+#include <esp_heap_caps.h>
 
 // ── Lazy screen lifecycle ───────────────────────────────────
 //
@@ -26,7 +28,7 @@ static volatile int pendingScreen = -1;
 static lv_group_t *cur_grp = nullptr;       // focus group of the active screen
 
 // ── Persistent UI state (survives screen rebuilds) ──────────
-static const std::vector<SongInfo> *songLib = nullptr;  // owned by main.cpp
+static const SongList *songLib = nullptr;  // owned by main.cpp
 static const std::vector<PlaylistInfo> *playlistLib = nullptr;  // owned by main.cpp
 static volatile int pendingPlaylistSelect = -1;          // index into playlistLib, set by click cb
 static std::vector<BtDevice> btDevices;                 // capped at MAX_BT_DEVICES
@@ -235,7 +237,7 @@ static void loadArtFor(const SongInfo *song) {
     art_path = song->filepath;
 
     if (!song->hasArt) {
-        Serial.printf("[UI] hasArt=false for %s, showing default label\n", song->filepath.c_str());
+        Serial.printf("[UI] hasArt=false for %s, showing default label\n", song->filepath);
         showDefaultArt();
         return;
     }
@@ -250,7 +252,7 @@ static void loadArtFor(const SongInfo *song) {
     // Art files are square RGB565 — side length from byte count
     uint32_t side = (uint32_t)sqrtf(artSize / 2.0f);
     if (side * side * 2 != artSize || side > ART_MAX_SIDE) {
-        Serial.printf("[UI] Bad art file size %u for %s\n", (unsigned)artSize, song->filepath.c_str());
+        Serial.printf("[UI] Bad art file size %u for %s\n", (unsigned)artSize, song->filepath);
         free(newArt);
         showDefaultArt();
         return;
@@ -274,7 +276,7 @@ static void loadArtFor(const SongInfo *song) {
     if (art_data) free(art_data);
     art_data = newArt;
     Serial.printf("[UI] Art shown for %s (%ux%u, %u bytes)\n",
-                  song->filepath.c_str(), (unsigned)side, (unsigned)side, (unsigned)artSize);
+                  song->filepath, (unsigned)side, (unsigned)side, (unsigned)artSize);
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -424,20 +426,31 @@ static void populateSongList() {
     lv_obj_clean(sl_list);
     if (!songLib) return;
 
-    // Guard against heap exhaustion: LVGL uses system malloc, and on the
-    // no-PSRAM WROOM-32 the Classic-BT/A2DP stack leaves little headroom.
-    // Each list button is ~700 bytes; stop before we run the heap dry so we
-    // degrade gracefully instead of dereferencing a NULL LVGL allocation.
-    // 11KB: with BT media running + resident decoder, largest sits ~12-16KB
-    // in steady state — a 20KB floor could never pass and truncated the
-    // list at 0. LVGL's per-button allocs are small, so this floor only
-    // needs to keep the system's working margin, not fit a big block.
-    const uint32_t HEAP_FLOOR = 11000;
+    // Guard against heap exhaustion. LVGL 8 does not check its own
+    // allocations, so stop adding buttons before one could fail.
+    //
+    // LVGL allocates from PSRAM (lv_mem_psram.c), ~700 bytes per button,
+    // and only spills into internal RAM if PSRAM is full. Internal RAM is
+    // what Bluedroid and the ~50KB A2DP handshake block need, so the list
+    // must never be what eats it:
+    //  - PSRAM_FLOOR: stop while PSRAM still has room, so the list can never
+    //    spill into internal RAM in the first place.
+    //  - INTERNAL_FLOOR: if internal RAM is already this low for other
+    //    reasons, stop too. This is the old 11KB floor (with BT media and
+    //    the resident decoder, internal largest sat ~12-16KB on the WROOM)
+    //    kept as a last-resort margin. Both checks use the largest free
+    //    block, since one LVGL allocation needs one contiguous block.
+    const size_t PSRAM_FLOOR = 64 * 1024;
+    uint32_t t0 = millis();
+    const size_t INTERNAL_FLOOR = 11000;
     size_t built = 0;
     for (size_t i = 0; i < songLib->size(); i++) {
-        if (ESP.getMaxAllocHeap() < HEAP_FLOOR) {
-            Serial.printf("[UI] Song list truncated at %u/%u (low heap=%u)\n",
-                          (unsigned)i, (unsigned)songLib->size(), ESP.getFreeHeap());
+        size_t psLargest = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);
+        size_t inLargest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
+        if (psLargest < PSRAM_FLOOR || inLargest < INTERNAL_FLOOR) {
+            Serial.printf("[UI] Song list truncated at %u/%u (psram largest=%u, int largest=%u)\n",
+                          (unsigned)i, (unsigned)songLib->size(),
+                          (unsigned)psLargest, (unsigned)inLargest);
             break;
         }
         const SongInfo &song = (*songLib)[i];
@@ -447,8 +460,9 @@ static void populateSongList() {
         lv_obj_add_event_cb(btn, songListClickCb, LV_EVENT_CLICKED, (void *)(uintptr_t)i);
         built++;
     }
-    Serial.printf("[UI] Built %u list buttons, free heap=%u largest=%u\n",
-                  (unsigned)built, ESP.getFreeHeap(), ESP.getMaxAllocHeap());
+    uint32_t ms = millis() - t0;
+    Serial.printf("[UI] Built %u list buttons in %u ms\n", (unsigned)built, (unsigned)ms);
+    HeapReport::print("after song list");
 }
 
 static lv_obj_t *createSongListScreen() {
@@ -773,7 +787,7 @@ void UI::update() {
     }
 }
 
-void UI::setSongList(const std::vector<SongInfo> *songs) {
+void UI::setSongList(const SongList *songs) {
     songLib = songs;
     if (sl_list) populateSongList();   // song-list screen currently shown
 }

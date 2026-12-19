@@ -51,7 +51,7 @@ namespace UI {
 
     /// Song list source. NOT copied — the caller keeps ownership and the
     /// vector must outlive the UI (it's the app-lifetime library in main.cpp).
-    void setSongList(const std::vector<SongInfo> *songs);
+    void setSongList(const SongList *songs);
 
     /// Playlist list source (folders under the SD root). NOT copied — same
     /// ownership rule as setSongList.

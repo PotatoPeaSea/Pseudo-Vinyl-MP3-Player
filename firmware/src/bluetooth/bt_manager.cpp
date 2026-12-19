@@ -346,6 +346,12 @@ bool BtMgr::scanListChanged() {
     return true;
 }
 
+void BtMgr::restartLink() {
+    if (!connected) return;
+    Serial.println("[BT] Connected but not streaming — forcing reconnect");
+    a2dp.disconnect();
+}
+
 size_t BtMgr::writeAudio(const uint8_t *data, size_t len) {
     if (!started || !connected || !audioRb) {
         return len;   // drop silently; caller gates on isConnected()

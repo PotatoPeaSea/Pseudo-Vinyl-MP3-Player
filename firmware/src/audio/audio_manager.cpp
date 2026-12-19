@@ -309,16 +309,30 @@ void AudioMgr::loop() {
         doPlay(req);
     }
 
-    if (!playing) return;
+    static uint32_t heldSince = 0;   // see the hold below; 0 = not held
+    if (!playing) {
+        heldSince = 0;
+        return;
+    }
 
     // Hold playback until the BT media stream is running, not just connected.
     // The library starts media on a 10s heartbeat after connecting; writing
     // before that fills the ring buffer, and the ~4s stall watchdog in
     // BtMgr::writeAudio() then drops the speaker before audio ever starts.
+    // If the speaker suspends the stream but stays connected, the library
+    // never restarts it, and that watchdog can't fire while nothing is
+    // written, so reconnect after a hold longer than any normal media start.
     if (!BtMgr::isStreaming()) {
+        if (!BtMgr::isConnected()) heldSince = 0;
+        else if (heldSince == 0) heldSince = millis() | 1;
+        else if (millis() - heldSince > STREAM_HOLD_MAX_MS) {
+            heldSince = 0;
+            BtMgr::restartLink();
+        }
         vTaskDelay(pdMS_TO_TICKS(50));
         return;
     }
+    heldSince = 0;
 
     // Propagate decoder format changes (sample rate etc.) downstream.
     // A2DP is fixed at 44.1kHz stereo; btOut converts anything else.

@@ -141,6 +141,7 @@ void uiTask(void *param) {
         uint32_t now = millis();
         if (now - lastBtPoll > 250) {
             lastBtPoll = now;
+            BtMgr::maintain();
 
             if (BtMgr::scanListChanged()) {
                 UI::setBtDevices(BtMgr::scanResults());

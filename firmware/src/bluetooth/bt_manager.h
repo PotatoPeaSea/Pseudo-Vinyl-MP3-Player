@@ -30,6 +30,9 @@ namespace BtMgr {
     /// Stop A2DP (wired output mode)
     void stop();
 
+    /// Reconnect to the saved speaker when needed (call a few times a second)
+    void maintain();
+
     bool isStarted();
     bool isConnected();
     /// True once the A2DP media stream is running (data callback pulling).

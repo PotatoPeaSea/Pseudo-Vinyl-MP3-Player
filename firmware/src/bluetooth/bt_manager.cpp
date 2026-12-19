@@ -7,7 +7,52 @@
 #include <freertos/ringbuf.h>
 
 // ── Static state ────────────────────────────────────────────
-static BluetoothA2DPSource a2dp;
+
+// Adds a direct call to a known speaker. Discovery only sees speakers in
+// pairing mode, so a paired speaker that is merely switched on is never found.
+class DirectA2DPSource : public BluetoothA2DPSource {
+public:
+    // The library's own retry pages every 10s and never scans; BtMgr::maintain()
+    // does the retrying instead, with scans in between.
+    void disableLibraryRetry() { is_target_status_active = false; }
+
+    void callDevice(const uint8_t *addr) {
+        if (s_a2d_state != APP_AV_STATE_DISCOVERING &&
+            s_a2d_state != APP_AV_STATE_UNCONNECTED) return;   // busy
+        memcpy(peer_bd_addr, addr, ESP_BD_ADDR_LEN);
+        memcpy(last_connection, addr, ESP_BD_ADDR_LEN);   // disconnect() uses it
+        if (discovery_active) {
+            // Same path as a scan hit: the library connects to peer_bd_addr
+            // once the scan has stopped
+            s_a2d_state = APP_AV_STATE_DISCOVERED;
+            esp_bt_gap_cancel_discovery();
+        } else {
+            esp_a2d_connect(peer_bd_addr);
+        }
+    }
+};
+static DirectA2DPSource a2dp;
+
+// By default the library scales the PCM by the volume the speaker reports,
+// although the speaker already applies that volume itself: a low speaker
+// volume was applied twice and came out near silent. Log it, don't apply it.
+class ReportedVolume : public A2DPVolumeControl {
+public:
+    void update_audio_data(uint8_t *, uint16_t) override {}
+    void update_audio_data(Frame *, uint16_t) override {}
+    void set_volume(uint8_t v) override {
+        Serial.printf("[BT] speaker volume: %d%%\n", v * 100 / 127);
+    }
+};
+static ReportedVolume reportedVolume;
+
+// Address of the saved speaker, learned from a scan hit, kept in NVS
+static uint8_t targetAddr[ESP_BD_ADDR_LEN] = {0};
+static volatile bool haveAddr = false;
+static volatile bool saveAddr = false;      // write to NVS from maintain()
+static volatile uint32_t nextCallMs = 0;
+#define BT_FIRST_CALL_MS   2000     // after start or a dropout
+#define BT_CALL_RETRY_MS   15000    // a failed call takes ~5s; scans run between
 static RingbufHandle_t audioRb = nullptr;
 static Preferences prefs;
 
@@ -92,7 +137,13 @@ static bool ssidCallback(const char *ssid, esp_bd_addr_t address, int rssi) {
     portEXIT_CRITICAL(&foundMux);
     if (!known) Serial.printf("[BT] Found: %s (%d dBm)\n", ssid, rssi);
 
-    return targetName.length() > 0 && targetName == ssid;
+    bool match = targetName.length() > 0 && targetName == ssid;
+    if (match && (!haveAddr || memcmp(targetAddr, address, ESP_BD_ADDR_LEN) != 0)) {
+        memcpy(targetAddr, address, ESP_BD_ADDR_LEN);
+        haveAddr = true;
+        saveAddr = true;
+    }
+    return match;
 }
 
 static void connectionStateChanged(esp_a2d_connection_state_t state, void *) {
@@ -125,15 +176,14 @@ static void connectionStateChanged(esp_a2d_connection_state_t state, void *) {
         default:
             streaming = false;   // no media stream without a connection
             Serial.println("[BT] Disconnected");
-            // Stall-watchdog recovery: with auto_reconnect off the library
-            // does NOT rescan after a disconnect, so restart discovery
-            // ourselves — the ssid_callback reconnects to the saved target
-            // and the CONNECTED case above kicks a fresh media stream.
+            // The library does NOT rescan after a disconnect or a failed
+            // call, so restart discovery ourselves. maintain() also calls the
+            // saved speaker directly.
             if (reconnectPending) {
                 reconnectPending = false;
-                Serial.println("[BT] Restarting discovery to recover the stream");
-                esp_bt_gap_start_discovery(ESP_BT_INQ_MODE_GENERAL_INQUIRY, 10, 0);
+                nextCallMs = millis() + BT_FIRST_CALL_MS;
             }
+            esp_bt_gap_start_discovery(ESP_BT_INQ_MODE_GENERAL_INQUIRY, 10, 0);
             break;
     }
 }
@@ -154,7 +204,10 @@ void BtMgr::init() {
     prefs.begin("btcfg", false);
     targetName = prefs.getString("target", "");
     if (targetName.length()) {
-        Serial.printf("[BT] Saved target: %s\n", targetName.c_str());
+        haveAddr = prefs.getBytesLength("addr") == ESP_BD_ADDR_LEN &&
+                   prefs.getBytes("addr", targetAddr, ESP_BD_ADDR_LEN) == ESP_BD_ADDR_LEN;
+        Serial.printf("[BT] Saved target: %s%s\n", targetName.c_str(),
+                      haveAddr ? " (address known)" : "");
     }
 }
 
@@ -180,7 +233,9 @@ void BtMgr::start() {
     // ever appear in the UI list. We instead rely on continuous discovery +
     // the ssid_callback to auto-connect when the target is seen, which keeps
     // the scan list populated.
+    a2dp.set_volume_control(&reportedVolume);
     a2dp.set_auto_reconnect(false);
+    a2dp.disableLibraryRetry();
     // Secure Simple Pairing ("Just Works") — required by modern BT speakers
     // (JBL, etc.). Without it the ESP32 falls back to legacy PIN pairing.
     a2dp.set_ssp_enabled(true);
@@ -201,8 +256,23 @@ void BtMgr::start() {
     esp_err_t txp = esp_bredr_tx_power_set(ESP_PWR_LVL_P9, ESP_PWR_LVL_P9);
     Serial.printf("[BT] TX power max: %s\n", esp_err_to_name(txp));
 
+    nextCallMs = millis() + BT_FIRST_CALL_MS;
     started = true;
     Serial.println("[BT] A2DP source started, discovering...");
+}
+
+void BtMgr::maintain() {
+    if (!started) return;
+    if (saveAddr) {
+        saveAddr = false;
+        prefs.putBytes("addr", targetAddr, ESP_BD_ADDR_LEN);
+    }
+    if (connected || !haveAddr) return;
+    uint32_t now = millis();
+    if ((int32_t)(now - nextCallMs) < 0) return;
+    nextCallMs = now + BT_CALL_RETRY_MS;
+    Serial.printf("[BT] Calling saved speaker: %s\n", targetName.c_str());
+    a2dp.callDevice(targetAddr);
 }
 
 void BtMgr::stop() {
@@ -234,6 +304,9 @@ void BtMgr::setTarget(const String &name) {
     if (name == targetName) return;   // no change — avoid redundant NVS writes
     targetName = name;
     prefs.putString("target", name);
+    haveAddr = false;             // the old speaker's address; relearned on a scan hit
+    saveAddr = false;
+    prefs.remove("addr");
     Serial.printf("[BT] Target set: %s\n", name.c_str());
     // If already connected to something else, drop it so discovery
     // can pick up the new target

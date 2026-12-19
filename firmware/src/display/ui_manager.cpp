@@ -57,6 +57,9 @@ static lv_obj_t *np_time_label_shadow = nullptr;    // dup label, dark+offset, b
 static lv_obj_t *np_mode_label = nullptr;
 static lv_obj_t *np_vol_label = nullptr;
 static lv_obj_t *np_bt_label = nullptr;
+static lv_obj_t *np_vol_arc = nullptr;      // volume bar, shown while the knob turns
+static uint32_t np_vol_shown_ms = 0;
+#define VOL_BAR_SHOW_MS 1500
 
 // Change caches — lv_label_set_text reallocates the label buffer on every
 // call, so the per-frame setters must early-return when nothing changed or
@@ -386,13 +389,35 @@ static lv_obj_t *createNowPlayingScreen() {
     np_mode_label = lv_label_create(scr);
     lv_obj_add_style(np_mode_label, &style_subtitle, 0);
     lv_label_set_text(np_mode_label, LV_SYMBOL_LOOP);
-    lv_obj_align(np_mode_label, LV_ALIGN_TOP_LEFT, 8, 8);
+    lv_obj_align(np_mode_label, LV_ALIGN_TOP_MID, -32, 24);   // corners are off a round screen
 
-    // Volume indicator (top-right)
+    // Volume bar: a curve up the right edge with the number beside it. Both
+    // stay hidden until the volume changes (UI::setVolume / UI::update).
+    np_vol_arc = lv_arc_create(scr);
+    lv_obj_set_size(np_vol_arc, DISPLAY_WIDTH - 20, DISPLAY_WIDTH - 20);
+    lv_obj_align(np_vol_arc, LV_ALIGN_CENTER, 0, 0);
+    lv_arc_set_rotation(np_vol_arc, 0);
+    lv_arc_set_bg_angles(np_vol_arc, 315, 45);          // 0 = 3 o'clock, clockwise
+    lv_arc_set_mode(np_vol_arc, LV_ARC_MODE_REVERSE);   // fills from the bottom up
+    lv_arc_set_range(np_vol_arc, 0, MAX_VOLUME);
+    lv_obj_set_style_arc_color(np_vol_arc, COL_SURFACE, LV_PART_MAIN);
+    lv_obj_set_style_arc_color(np_vol_arc, COL_ACCENT, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_width(np_vol_arc, 12, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(np_vol_arc, 12, LV_PART_INDICATOR);
+    lv_obj_remove_style(np_vol_arc, NULL, LV_PART_KNOB);
+    lv_obj_clear_flag(np_vol_arc, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(np_vol_arc, LV_OBJ_FLAG_HIDDEN);
+
     np_vol_label = lv_label_create(scr);
     lv_obj_add_style(np_vol_label, &style_subtitle, 0);
     lv_label_set_text(np_vol_label, LV_SYMBOL_VOLUME_MAX);
-    lv_obj_align(np_vol_label, LV_ALIGN_TOP_RIGHT, -8, 8);
+    lv_obj_set_style_text_color(np_vol_label, COL_TEXT, 0);
+    lv_obj_set_style_bg_color(np_vol_label, COL_BG, 0);
+    lv_obj_set_style_bg_opa(np_vol_label, LV_OPA_70, 0);
+    lv_obj_set_style_pad_all(np_vol_label, 4, 0);
+    lv_obj_set_style_radius(np_vol_label, 6, 0);
+    lv_obj_align(np_vol_label, LV_ALIGN_RIGHT_MID, -28, 0);
+    lv_obj_add_flag(np_vol_label, LV_OBJ_FLAG_HIDDEN);
 
     // Bluetooth status (top-center)
     np_bt_label = lv_label_create(scr);
@@ -674,6 +699,7 @@ static void clearWidgetRefs() {
     np_art_holder = np_art_img = np_progress_arc = nullptr;
     np_time_label = np_time_label_shadow = nullptr;
     np_mode_label = np_vol_label = np_bt_label = nullptr;
+    np_vol_arc = nullptr;
     sl_list = nullptr;
     pl_list = nullptr;
     bt_status_label = nullptr;
@@ -774,6 +800,12 @@ void UI::update() {
         doShowScreen(s);
     }
 
+    if (np_vol_arc && !lv_obj_has_flag(np_vol_arc, LV_OBJ_FLAG_HIDDEN) &&
+        millis() - np_vol_shown_ms > VOL_BAR_SHOW_MS) {
+        lv_obj_add_flag(np_vol_arc, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(np_vol_label, LV_OBJ_FLAG_HIDDEN);
+    }
+
     // Spin the vinyl if playing. np_art_holder is a plain lv_obj (rect
     // draw only) used just to clip the art to a circle — LVGL 8 ignores
     // transform_angle/zoom on rectangle backgrounds, and a parent's
@@ -781,7 +813,9 @@ void UI::update() {
     // applied directly to np_art_img (an lv_img, the one widget type that
     // actually rotates its drawn content). Pivot re-centers automatically
     // to the source image's own w/2,h/2 every time lv_img_set_src runs.
-    if (AudioMgr::isPlaying() && np_art_img) {
+    // Only spin while audio is really going out: with no speaker the song is
+    // held, and a spinning record made it look like it was playing.
+    if (AudioMgr::isPlaying() && BtMgr::isStreaming() && np_art_img) {
         vinyl_angle = (vinyl_angle + VINYL_SPIN_SPEED_DEG) % 360;
         lv_img_set_angle(np_art_img, vinyl_angle * 10);
     }
@@ -824,6 +858,17 @@ void UI::setNowPlaying(const SongInfo *song, bool playing) {
 
 void UI::setProgress(uint32_t currentSec, uint32_t totalSec) {
     if (!np_progress_arc || !np_time_label) return;
+    static bool waitingShown = false;
+    if (AudioMgr::isPlaying() && !BtMgr::isStreaming()) {
+        if (!waitingShown || np_last_cur != UINT32_MAX - 1) {
+            waitingShown = true;
+            np_last_cur = UINT32_MAX - 1;   // forces a redraw once audio starts
+            lv_label_set_text(np_time_label, "Waiting for speaker");
+            if (np_time_label_shadow) lv_label_set_text(np_time_label_shadow, "Waiting for speaker");
+        }
+        return;
+    }
+    waitingShown = false;
     if (currentSec == np_last_cur && totalSec == np_last_total) return;
     np_last_cur = currentSec;
     np_last_total = totalSec;
@@ -842,7 +887,16 @@ void UI::setProgress(uint32_t currentSec, uint32_t totalSec) {
 void UI::setVolume(int vol, int maxVol) {
     if (!np_vol_label) return;
     if (vol == np_last_vol) return;
+    bool changed = (np_last_vol >= 0);   // -1 = screen just built, not a knob turn
     np_last_vol = vol;
+    if (np_vol_arc) {
+        lv_arc_set_value(np_vol_arc, vol);
+        if (changed) {
+            np_vol_shown_ms = millis();
+            lv_obj_clear_flag(np_vol_arc, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_clear_flag(np_vol_label, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
     char buf[16];
     snprintf(buf, sizeof(buf), "%s %d", LV_SYMBOL_VOLUME_MAX, vol);
     lv_label_set_text(np_vol_label, buf);

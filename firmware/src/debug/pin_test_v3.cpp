@@ -60,8 +60,8 @@ static const TestPin PINS[] = {
     { PIN_ENC_A,    Kind::CONTACT,      "ENC A    (SW2)" },
     { PIN_ENC_B,    Kind::CONTACT,      "ENC B    (SW2)" },
     { PIN_ENC_SW,   Kind::CONTACT,      "ENC push (SW2)" },
-    { PIN_BTN_NEXT, Kind::INPUT_ONLY,   "NEXT     (SW3, R20)" },
-    { PIN_BTN_PREV, Kind::INPUT_ONLY,   "PREV     (SW4, R21)" },
+    { PIN_BTN_NEXT, Kind::INPUT_ONLY,   "NEXT     (SW4, R21)" },
+    { PIN_BTN_PREV, Kind::INPUT_ONLY,   "PREV     (SW3, R20)" },
     { PIN_BATT_ADC, Kind::BATTERY,       "BATTERY  (R10/R11)" },
 };
 static const int N = sizeof(PINS) / sizeof(PINS[0]);

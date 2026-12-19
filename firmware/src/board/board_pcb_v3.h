@@ -10,7 +10,7 @@
  *   GPIO 22/27           J3 pads 6/7, wired to GND/3V3 — NEVER DRIVE THESE
  *   GPIO 18/4/25/5       microSD SCK/MOSI/MISO/CS (J4), SPI
  *   GPIO 32/33/26        encoder A/B/push switch (SW2)
- *   GPIO 34/35           Next (SW3) / Prev (SW4)
+ *   GPIO 35/34           Next (SW4) / Prev (SW3), swapped from the schematic
  *   GPIO 36              battery divider
  *   GPIO 1/3             UART0 to the CH340C — serial is always available
  *   GPIO 12-15           JTAG on J5, 0 boot strap — leave alone
@@ -70,14 +70,16 @@
 #define PIN_ENC_A           32
 #define PIN_ENC_B           33
 #define PIN_ENC_SW          26
-#define PIN_BTN_NEXT        34
-#define PIN_BTN_PREV        35
+// Swapped 2026-12-18: on the assembled player the button used as Next is SW4
+// (GPIO 35) and Prev is SW3 (GPIO 34), the reverse of the schematic names.
+#define PIN_BTN_NEXT        35
+#define PIN_BTN_PREV        34
 
 // Quadrature counts per click: 4 for a generic EC11 (and KY-040), 2 for
 // half-step parts (some Alps EC11E versions). The pcbv3-pintest build
 // prints the count per click; if it says 2, change this to 2.
 #define ENC_COUNTS_PER_DETENT 4
-#define ENC_REVERSED        0       // 1 if clockwise turns the volume down
+#define ENC_REVERSED        1       // clockwise read as counter-clockwise on the assembled v3 (2026-12-18)
 
 #define INPUT_POLL_MS       5
 #define DEBOUNCE_MS         20

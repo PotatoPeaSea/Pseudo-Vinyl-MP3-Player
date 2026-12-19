@@ -438,3 +438,29 @@ display fix is identical on both, but PSRAM/full-firmware behaviour was not
 tested on it. To capture the init, hold EN low, arm a triggered capture
 (CS falling), then release EN; the LA2016 only supports r/f/0/1 triggers,
 not "any edge", and its buffer is ~2M samples (20 ms at 100 MHz).
+
+---
+
+## 8. Speaker reconnect, resampling and v3 controls (`feature/lvgl-psram`, 2026-12-19)
+
+**Working on a v3 board:** the saved speaker (JBL Go 3) is called by address
+about 2s after start, connects and streams; a 48kHz file plays (serial log,
+2026-12-18). The user also confirmed Bluetooth playback by hand. Encoder
+direction and Next/Prev were set to match the assembled player.
+
+**Changed after that, not yet tried with a speaker:**
+
+- Calls are only placed by ending a running scan. Connecting with no scan
+  running left the ESP32-A2DP library in `UNCONNECTED`, where it ignores the
+  connection and never starts audio. After a dropout the first call waits 2s.
+  With the speaker off, the 15s call/scan cycle was seen working on hardware.
+- If a song is waiting and the speaker is connected but not streaming for 30s
+  (`STREAM_HOLD_MAX_MS`), the link is dropped and rebuilt.
+
+**To check with a speaker:** switch it off and on during a song (music should
+resume by itself), and listen for stutter over a few songs, since the
+resampler and the PSRAM widgets add CPU work on core 1.
+
+**Known small issue:** when the first song after boot, or after a song with
+another sample rate, starts, its first moment is still converted at the old
+rate, because the rate is only read after the first decoded chunk.

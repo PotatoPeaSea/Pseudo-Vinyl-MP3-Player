@@ -213,7 +213,7 @@ stateDiagram-v2
 | 3 | **Album art too large for RAM** | Desktop pre-scaler outputs ≤120×120 RGB565 (28.8 KB); firmware rejects larger files (`ART_MAX_SIDE`) |
 | 4 | **BT A2DP memory overhead** (~150 KB, no PSRAM) | WiFi stack never started; LVGL buffers trimmed to 30 rows; measured static RAM 18.4% at build |
 | 5 | **SD card hot-removal** | Detect via card-detect pin (if available) or handle SPI errors gracefully. Pause playback on removal |
-| 6 | **Non-44.1 kHz MP3s over BT** — A2DP link is fixed at 44.1 kHz | Files at other sample rates play off-speed on BT (fine on wired). Mitigate by re-encoding, or add a resampler later |
+| 6 | **Non-44.1 kHz MP3s over BT** — A2DP link is fixed at 44.1 kHz | Done: the firmware converts other sample rates to 44.1 kHz stereo before the BT buffer |
 
 ---
 

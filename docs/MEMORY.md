@@ -686,7 +686,7 @@ Memory-relevant differences (build-verified only, not yet on hardware):
 ## Board variant: PCB v3, ESP32-WROVER-E (`pcbv3` environment, 2026-12-15)
 
 Same module family as the hand-wired WROVER above, so its heap figures should
-carry over. **Build-verified only, nothing here has run on a v3 board yet.**
+carry over. It now runs on a v3 board; measurements are in the next section.
 Pins are in `firmware/src/board/board_pcb_v3.h`.
 
 - Static RAM **54,196 bytes (16.5%)**, flash 1,643,113 (52.2%).
@@ -697,3 +697,39 @@ Pins are in `firmware/src/board/board_pcb_v3.h`.
 - The encoder now counts clicks in its interrupt. The old WROVER code cleared
   the count on every 5ms poll and needed 2 steps within one poll, so a slow
   turn could be missed.
+
+---
+
+## LVGL heap in PSRAM (`feature/lvgl-psram`, 2026-12-19)
+
+LVGL's allocations are under 4KB, so the framework's `ALWAYSINTERNAL` rule
+kept every widget in internal RAM, at about 700 bytes per song button. That
+is why `MAX_SONGS` was 15. (Statements above that LVGL trees and the song
+vector already landed in PSRAM were wrong for these small blocks.)
+
+- `lv_conf.h` points LVGL at `display/lv_mem_psram.c`: PSRAM first, internal
+  RAM only if PSRAM is full. `lv_fallback` in the `[Heap]` lines counts those
+  and should stay 0. `-DLV_MEM_PSRAM=0` goes back to plain malloc.
+- The display draw buffer is still internal DMA RAM. It must stay there.
+- `SongInfo.filepath` is now a `const char *` into a PSRAM path pool. There
+  are two pools, so a path is valid until the scan after the next one. Don't
+  keep the pointer longer than that; copy the text.
+- `MAX_SONGS` is 100. The song list stops early if the largest PSRAM block is
+  under 64KB or the largest internal block is under 11KB.
+- Console command `heap` prints both heaps and UI frame timing.
+
+**Measured on a v3 board, 79 songs, 5 playlists:**
+
+| Checkpoint | internal free | internal largest | PSRAM free |
+|---|---|---|---|
+| After BT/audio init | 81376 | 69620 | 4139859 |
+| After SD mount + 79-button list | 79720 | 65524 | 4046423 |
+| Tasks launched | 61020 | 51188 | 4046087 |
+
+Building 79 buttons takes about 320ms and costs no measurable internal RAM.
+Eight playlist switches in a row, with song starts and screen changes between
+them, ended at the same free figures, with `lv_fallback=0` and no reset.
+
+**Watch:** the largest internal block is 45-49KB at runtime, just under the
+~50KB this document gives for the A2DP handshake. A JBL Go 3 connected and
+reconnected at 49140. 45044 is not proven.

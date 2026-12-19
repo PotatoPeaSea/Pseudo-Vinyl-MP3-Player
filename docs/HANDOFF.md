@@ -448,18 +448,22 @@ about 2s after start, connects and streams; a 48kHz file plays (serial log,
 2026-12-18). The user also confirmed Bluetooth playback by hand. Encoder
 direction and Next/Prev were set to match the assembled player.
 
-**Changed after that, not yet tried with a speaker:**
+**Not re-tested before the merge:** no speaker was available on 2026-12-19.
+The Bluetooth and audio code is unchanged since that log. With the speaker
+off, the 15s call/scan cycle runs without resets or a frozen UI.
 
-- Calls are only placed by ending a running scan. Connecting with no scan
-  running left the ESP32-A2DP library in `UNCONNECTED`, where it ignores the
-  connection and never starts audio. After a dropout the first call waits 2s.
-  With the speaker off, the 15s call/scan cycle was seen working on hardware.
-- If a song is waiting and the speaker is connected but not streaming for 30s
-  (`STREAM_HOLD_MAX_MS`), the link is dropped and rebuilt.
+**Two reconnect bugs found by reading the code, fixed on `fix/bt-reconnect`
+but not merged, because the fixes need a test with a speaker:**
+
+- `callDevice()` connects directly when no scan is running. The ESP32-A2DP
+  library then stays in `UNCONNECTED`, ignores the connection and never starts
+  audio. The window is short (scans run almost all the time).
+- If the speaker suspends the stream but stays connected, playback waits
+  forever: nothing is written, so the stall watchdog in `writeAudio()` cannot
+  fire. Switching the speaker off and on gets out of it.
 
 **To check with a speaker:** switch it off and on during a song (music should
-resume by itself), and listen for stutter over a few songs, since the
-resampler and the PSRAM widgets add CPU work on core 1.
+resume by itself), and listen for stutter over a few songs.
 
 **Known small issue:** when the first song after boot, or after a song with
 another sample rate, starts, its first moment is still converted at the old

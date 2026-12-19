@@ -33,6 +33,9 @@ namespace BtMgr {
     /// Reconnect to the saved speaker when needed (call a few times a second)
     void maintain();
 
+    /// Drop the link so maintain() rebuilds it with a fresh media stream
+    void restartLink();
+
     bool isStarted();
     bool isConnected();
     /// True once the A2DP media stream is running (data callback pulling).

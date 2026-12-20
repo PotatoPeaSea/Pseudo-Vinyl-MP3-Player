@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ring: rim-first UI for the round record player</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#14100C;--cream:#EADDBE;--gold:#D8A528;--kraft:#C6AD83;--paper:#F2ECDD;--dim:#7a6e55;--focus:#E0654B;--short:#8FBF8A;--long:#78A9D0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:#241d14;font:16px/1.5 Fraunces,Georgia,serif}
+.m,code,td,th,.mono{font-family:"DM Mono","Courier New",monospace}
+.wrap{max-width:1120px;margin:0 auto;padding:28px 24px 80px}
+h1{font-weight:600;font-size:40px;line-height:1.1;margin:0 0 6px;letter-spacing:-.5px}
+h2{font-weight:600;font-size:26px;margin:56px 0 6px;border-top:2px solid #241d14;padding-top:14px}
+h3{font-weight:600;font-size:18px;margin:24px 0 4px}
+.rule{font-size:20px;background:#241d14;color:var(--cream);padding:14px 18px;border-radius:10px;margin:14px 0 0}
+.rule b{color:var(--gold);font-weight:500}
+p.lead{max-width:760px;color:#4a3f2d}
+/* device */
+.fit{width:100%;overflow:hidden}
+.case{position:relative;width:1013px;height:606px;border-radius:38px;background:
+ repeating-linear-gradient(93deg,rgba(255,255,255,.035) 0 2px,rgba(0,0,0,.03) 2px 5px),#C6AD83;
+ box-shadow:0 2px 0 #e2cfa6 inset,0 -6px 0 #a88f63 inset,0 24px 40px rgba(60,40,10,.25);transform-origin:0 0}
+.bezel{position:absolute;left:375px;top:53px;width:500px;height:500px;border-radius:50%;background:#2b2e34;box-shadow:0 0 0 4px #b69a6a,inset 0 4px 10px #000;padding:10px}
+.disp{width:480px;height:480px;border-radius:50%;overflow:hidden;background:#14100C;position:relative}
+.disp svg{display:block;width:480px;height:480px}
+svg text.d{font-family:Fraunces,Georgia,serif;font-weight:500}
+svg text.m{font-family:"DM Mono","Courier New",monospace;font-weight:400}
+.btn{position:absolute;width:180px;height:160px;cursor:pointer;filter:drop-shadow(0 7px 0 #8a6a1a) drop-shadow(0 10px 6px rgba(0,0,0,.3));transition:transform .06s,filter .06s;-webkit-tap-highlight-color:transparent}
+.btn.down,.btn:active{transform:translateY(6px);filter:drop-shadow(0 1px 0 #8a6a1a)}
+.btn svg{width:100%;height:100%}
+#bNext{left:57px;top:29px}
+#bPrev{left:57px;top:417px}
+.cl{position:absolute;font:500 12px "DM Mono",monospace;letter-spacing:.12em;color:#7c6742}
+.knob{position:absolute;left:104px;top:244px;width:108px;height:118px;border-radius:50%;background:radial-gradient(ellipse at 35% 30%,#4a4f58,#23262c 70%);box-shadow:0 8px 0 #0f1013,0 12px 10px rgba(0,0,0,.35),inset 0 2px 3px rgba(255,255,255,.18);cursor:pointer;touch-action:none}
+.knob.down{transform:translateY(5px);box-shadow:0 3px 0 #0f1013,inset 0 2px 3px rgba(255,255,255,.18)}
+.knob i{position:absolute;left:50%;top:50%;width:0;height:0}
+.knob i:before{content:"";position:absolute;left:-3px;top:-48px;width:6px;height:20px;border-radius:3px;background:var(--gold)}
+.knob .ring{position:absolute;inset:-9px;border-radius:50%;border:2px solid transparent;pointer-events:none}
+.knob.holdp .ring{border-color:var(--gold);animation:holdp .65s linear}
+@keyframes holdp{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+.tb{position:absolute;top:281px;width:46px;height:46px;border-radius:50%;border:0;background:#2b2e34;color:var(--cream);cursor:pointer;box-shadow:0 5px 0 #0f1013;display:grid;place-items:center}
+.tb:active{transform:translateY(4px);box-shadow:0 1px 0 #0f1013}
+.tb svg{width:24px;height:24px}
+/* legend + controls */
+.panel{display:grid;grid-template-columns:1fr 330px;gap:20px;margin-top:18px}
+.legend{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.lg{background:#fff9e8;border:1px solid #d9ccaa;border-radius:8px;padding:8px 10px;min-height:92px}
+.lg h4{margin:0 0 4px;font:500 11px "DM Mono",monospace;letter-spacing:.1em;color:#7a6e55;text-transform:uppercase}
+.lg div{font-size:14px;line-height:1.3}
+.ctl{background:#fff9e8;border:1px solid #d9ccaa;border-radius:8px;padding:10px 12px;font:13px/1.5 "DM Mono",monospace}
+.ctl label{display:block;margin:2px 0;cursor:pointer}
+.ctl button{font:12px "DM Mono",monospace;padding:3px 8px;margin:2px 4px 2px 0;border:1px solid #241d14;background:#fff;border-radius:5px;cursor:pointer}
+#readout{margin-top:6px;border-top:1px dashed #cdbf9b;padding-top:6px;color:#4a3f2d;white-space:pre-wrap;font-size:12px}
+.kbd{display:inline-block;border:1px solid #241d14;border-bottom-width:3px;border-radius:4px;padding:0 5px;font:12px "DM Mono",monospace;background:#fff}
+/* frames */
+.frames{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:26px 18px;margin-top:16px}
+.fr figure{margin:0}
+.fr .f1{width:240px;height:240px;border-radius:50%;overflow:hidden;background:#14100C;box-shadow:0 0 0 5px #c6ad83,0 0 0 7px #8a7650}
+.fr svg{display:block;width:240px;height:240px}
+.fr figcaption{font-size:14px;line-height:1.35;margin-top:12px;max-width:250px}
+.fr figcaption b{font:500 12px "DM Mono",monospace;display:block;letter-spacing:.08em;color:#7a6e55;text-transform:uppercase}
+/* tables */
+table{border-collapse:collapse;width:100%;font-size:12.5px;background:#fff9e8}
+th,td{border:1px solid #d9ccaa;padding:6px 8px;text-align:left;vertical-align:top}
+th{background:#241d14;color:var(--cream);font-weight:500}
+td:first-child{font-weight:500;background:#f4ead0}
+ul{padding-left:20px}li{margin:3px 0}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.flow{background:#fff9e8;border:1px solid #d9ccaa;border-radius:10px;padding:8px;overflow:auto}
+#selftest{background:#241d14;color:#cfe8c0;padding:12px;border-radius:8px;font:12px/1.5 "DM Mono",monospace;white-space:pre-wrap;display:none}
+.sel #selftest{display:block}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Ring</h1>
+<p class="lead">The rim of the round screen is the interface. The spinning record is always home. One long push on the knob opens a ring of five destinations around the rim; turning the knob walks a highlight around it. The centre of the screen names whatever the highlight is on.</p>
+<div class="rule"><b>Control rule:</b> turn moves, push does, hold goes back (from the record, hold opens the ring), and NEXT/PREV always change the track and nothing else.</div>
+
+<h2 style="margin-top:34px">1. Working device</h2>
+<p class="lead">Drive it with the five real inputs only. Keys: <span class="kbd">Left</span>/<span class="kbd">Right</span> turn, <span class="kbd">Enter</span> push (hold 0.65 s = hold), <span class="kbd">Up</span> NEXT, <span class="kbd">Down</span> PREV. Mouse wheel over the device also turns the knob. Click the display area first if keys do nothing.</p>
+<div class="fit" id="fit"><div class="case" id="case">
+  <div class="bezel"><div class="disp"><svg id="live" viewBox="0 0 240 240"></svg></div></div>
+  <div class="btn" id="bNext"><svg viewBox="0 0 180 160"><polygon points="90,34 150,130 30,130" fill="#D1A236" stroke="#D1A236" stroke-width="30" stroke-linejoin="round"/><polygon points="90,34 150,130 30,130" fill="none" stroke="#E6BD55" stroke-width="3" stroke-linejoin="round" transform="translate(0 -2)"/></svg></div>
+  <div class="btn" id="bPrev"><svg viewBox="0 0 180 160"><polygon points="30,30 150,30 90,126" fill="#D1A236" stroke="#D1A236" stroke-width="30" stroke-linejoin="round"/></svg></div>
+  <div class="cl" style="left:262px;top:92px">NEXT</div>
+  <div class="cl" style="left:262px;top:300px;display:none">KNOB</div>
+  <div class="cl" style="left:262px;top:500px">PREV</div>
+  <div class="knob" id="knob"><i id="knobI"></i><div class="ring"></div></div>
+  <button class="tb" id="tbL" style="left:222px" title="Turn counter-clockwise"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12a7 7 0 1 0 2.2-5.1"/><path d="M4 4v4h4"/></svg></button>
+  <button class="tb" id="tbR" style="left:282px" title="Turn clockwise"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12a7 7 0 1 1-2.2-5.1"/><path d="M20 4v4h-4"/></svg></button>
+  <div class="cl" style="left:222px;top:336px">TURN</div>
+  <div class="cl" style="left:104px;top:376px;width:108px;text-align:center;letter-spacing:.06em">PUSH / HOLD</div>
+</div></div>
+
+<div class="panel">
+  <div>
+    <div class="legend" id="legend"></div>
+    <p class="m" style="font-size:12px;color:#7a6e55;margin:8px 0 0">Legend shows what each control does on the screen now showing.</p>
+  </div>
+  <div class="ctl">
+    <label><input type="checkbox" id="spd"> 60x timer speed (25 min focus = 25 s)</label>
+    <label><input type="checkbox" id="spk" checked> Speaker connected (untick = speaker lost)</label>
+    <div style="margin-top:4px">Jump to: <select id="jump"></select></div>
+    <div><button id="rst">Reset inputs counter</button></div>
+    <div id="readout"></div>
+  </div>
+</div>
+
+<h2>2. Screen sheet <span class="m" style="font-size:13px;font-weight:400;color:#7a6e55">(true 240 x 240, 1x)</span></h2>
+<p class="lead">Colour carries meaning. Gold is only ever the song. Terracotta, sage and blue are only ever the timer. Cream is whatever the knob is currently adjusting.</p>
+<div class="frames" id="frames"></div>
+
+<h2>3. Flow map</h2>
+<div class="flow"><svg id="flowsvg" viewBox="0 0 1060 520" width="1040"></svg></div>
+<p class="lead m" style="font-size:12px">Solid arrows: push. Dashed arrows: hold. Every dashed arrow goes up exactly one level. NEXT and PREV are not drawn because they never move between screens.</p>
+
+<h2>4. Control table</h2>
+<table id="ctable"></table>
+
+<h2>5. Action counts from the Now Playing record</h2>
+<p class="lead">One "turn" counts as one action however many clicks it takes (clicks given). Counts below are checked by the self-test (open this page with <code>?selftest=1</code>).</p>
+<table id="counts"></table>
+<pre id="selftest"></pre>
+
+<h2>6. Notes</h2>
+<div class="cols">
+<div>
+<h3>Why this beats today</h3>
+<ul>
+<li>There is one place to go from the record, the ring, and one way home, hold. Today the five screens sit in a loop and a button means two things.</li>
+<li>NEXT and PREV never leave the track. The stuck-on-Now-Playing bug cannot happen.</li>
+<li>Browsing never touches playback. Only picking a song in a list changes the music. Hold backs out with the music untouched.</li>
+<li>Shuffle takes two inputs (hold, push) because the ring always opens on Play mode. The centre says what it did.</li>
+<li>The timer is always visible on the record as a second thin lane, so you can check it with zero inputs.</li>
+<li>Lists are three rows centred on the circle, with the scroll position travelling around the rim. Nothing clips.</li>
+</ul>
+<h3>Where I changed the brief's idea of "Ring"</h3>
+<ul>
+<li>Only the menu is a ring. Songs and Bluetooth are drum lists, because a title cannot sit on a rim. The rim still shows the scroll position so lists belong to the same system.</li>
+<li>Timer actions (pause, skip, end, music) are not on the rim. Turning cycles one line of text instead. A fourth ring would be too busy next to two progress lanes.</li>
+</ul>
+<h3>Gold ring and timer ring, without confusion</h3>
+<ul>
+<li>Outer lane = song, always gold, always <em>fills</em> clockwise from the top. Inner lane = timer, never gold, <em>drains</em> from the top. Two directions, two places, two colour families.</li>
+<li>On the timer screen the timer lane gets thick and the song shrinks to a hairline, but they keep their order. The lanes never swap.</li>
+<li>While you turn the volume or dial minutes, the rim shows that value in cream and hides the others for 1.5 s.</li>
+</ul>
+</div>
+<div>
+<h3>Pomodoro behaviour</h3>
+<ul>
+<li>Focus ends: chime in the headphones, music ducks under it, the break starts by itself, and the screen takes over with a blinking rim and the break time. Any input closes it.</li>
+<li>Break ends: chime, timer waits. The screen reads "BREAK OVER, push: start". Focus never starts without a push, so an unattended device does not burn sessions.</li>
+<li>Music: by default it pauses for breaks and resumes when focus starts (setting: Music in breaks). A focus playlist can be set.</li>
+<li>No speaker: the takeover says "no speaker", because nothing was heard.</li>
+<li>Four sessions show as four pips; the long break follows the fourth.</li>
+</ul>
+<h3>Weak points, stated honestly</h3>
+<ul>
+<li>Items on the ring have no labels until highlighted. Five icons only works because there are five and they stay put. A sixth destination would hurt.</li>
+<li>Going from the timer back to the record takes two holds (timer, ring, record). NEXT/PREV and the music pause (in the timer action line) work in place, but there is no one-hold jump home.</li>
+<li>Break lengths are not on the timer dial; they live in Settings, Timer. Only focus length is dialled on the rim.</li>
+<li>Scrolling 130 songs relies on turn acceleration (fast turning skips 5 rows). There is no letter index.</li>
+<li>Long titles are cut at two lines in lists and one line on the record. A scrolling label would help.</li>
+<li>Hold means "open the ring" on the record but "go back" elsewhere. It is one rule (hold is the menu key), but a new user will test it.</li>
+</ul>
+<h3>Firmware cost</h3>
+<ul>
+<li>No new hardware inputs: hold-NEXT, hold-PREV and push-while-turning are not used. The hold-NEXT shuffle trigger can be removed.</li>
+<li>Two persistent layers: a record layer (art rotation, lanes) and one overlay layer. Ring, volume, alert are overlays; lists and timer replace the record.</li>
+<li>New: timer state machine (about 120 lines), a browse cursor separate from the playing index, a settings struct in NVS, chime sample mixed into the A2DP stream with a duck.</li>
+<li>Two font families, five sizes (12, 14, 16, 24, 48), one cover bitmap spinning. Ring nodes are circles and arcs. No blur and no gradients.</li>
+<li>The dim behind the ring is one 55 percent black fill over the art, drawn once when the ring opens. Highlight movement redraws only two nodes and the centre text.</li>
+</ul>
+</div>
+</div>
+</div>
+
+<script>
+/* ===================== data ===================== */
+const W=240,CX=120,CY=120;
+const C={ink:'#14100C',ink2:'#2A2218',cream:'#EADDBE',dim:'#A89C80',faint:'rgba(234,221,190,.14)',gold:'#D8A528',kraft:'#C4A777',focus:'#E0654B',short:'#8FBF8A',long:'#78A9D0'};
+const PH={focus:{c:C.focus},short:{c:C.short},long:{c:C.long}};
+function rng(seed){let s=seed>>>0;return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296}}
+const ARTISTS=['Hollow Pines','Marlo Veight','The Quiet Cartographers','Ida Brandt-Okafor','Tanager Hours','Sol & Bellwether','Nine Lamps','Orrin Teal','Paper Harbour Choir','Juno Castellane','Low Tide Orchestra','Wren Ostrander','Velvet Kestrel','Amara Linden','The Slow Engines','Fenn & Marlowe'];
+const ALBUMN=['Salt Almanac','Night Bus Poems','Copper Season','A Small Weather','Tin Garden','Lantern Years','The Long Orchard','Static Blossom','Harbour Lights','Moss and Metal','Late Postcards','Paper Rooms','Northern Kites','Amber Hours'];
+const ADJ=['Paper','Slow','Copper','Quiet','Salt','Velvet','Low','Amber','Tidal','Hollow','Pale','Static','Tin','Moss','Distant','Warm','Faded','Northern','Small','Late'];
+const NOUN=['Lanterns','Weather','Harbour','Orchard','Signals','Trains','Mirrors','Fields','Rooms','Kites','Bridges','Windows','Cassettes','Rivers','Hours','Gardens','Letters','Stairs','Engines','Tides'];
+const LONGT=['Everything Slowly Turning Into Weather (Extended Dub Version for Late Trains)','A Brief Argument With the Moon About Staying Up Past Midnight, Part II','The Lighthouse Keeper\u2019s Daughter Learns to Whistle in Three Languages','Interlude'];
+function makeSongs(n,seed,longAt){const r=rng(seed),used=new Set(),out=[];
+  while(out.length<n){const f=Math.floor(r()*4),a=ADJ[Math.floor(r()*ADJ.length)],b=NOUN[Math.floor(r()*NOUN.length)],a2=ADJ[Math.floor(r()*ADJ.length)];
+    const t=[`${a} ${b}`,`The ${a} ${b}`,`${b} in ${a2} Light`,`Where the ${b} Go`][f];
+    if(used.has(t))continue;used.add(t);
+    const al=Math.floor(r()*ALBUMN.length);
+    out.push({title:t,artist:ARTISTS[(al*3+Math.floor(r()*3))%ARTISTS.length],album:al,dur:120+Math.floor(r()*210)});}
+  (longAt||[]).forEach(([i,k])=>{out[i]=Object.assign({},out[i],{title:LONGT[k]});});
+  return out;}
+const PLN=[['Study Loops',46,11,[[2,0],[17,1],[33,2]]],['Night Drive',23,22,[[5,2]]],['Sunday Kitchen',18,33,[[4,1]]],['Rainy Windows',31,44,[[9,0]]],['Long Walk',15,55,[]]];
+const PL=PLN.map(([name,n,seed,l])=>({name,songs:makeSongs(n,seed,l)}));
+(function(){const all=[].concat(...PL.map(p=>p.songs));const seen=new Set();const u=all.filter(s=>seen.has(s.title)?false:seen.add(s.title));
+  u.sort((a,b)=>a.title.localeCompare(b.title));PL.unshift({name:'All Songs',songs:u});})();
+const BTDEV=[{name:'Nimbus H1 headphones',st:'saved'},{name:'Kitchen Speaker Mini',st:'saved'},{name:'Orbit Buds Pro',st:'saved'},{name:'Desk Bar 2',st:'found'},{name:'Pocket Boom 3',st:'found'}];
+const mmss=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const MODES=['normal','shuffle','repeatall','repeatone'];
+const MODEN={normal:'Normal',shuffle:'Shuffle',repeatall:'Repeat all',repeatone:'Repeat one'};
+const RING=['mode','timer','bt','settings','songs'];
+const EDIT={bright:{min:10,max:100,step:10,fmt:v=>v+'%'},sleep:{opts:['Off','5 min','15 min','1 hour']},focus:{min:5,max:60,step:1,fmt:v=>v+' min'},short:{min:1,max:15,step:1,fmt:v=>v+' min'},long:{min:5,max:45,step:5,fmt:v=>v+' min'},every:{min:2,max:6,step:1,fmt:v=>v+' sessions'},bmusic:{opts:['Pause','Keep playing']},fpl:{opts:['None'].concat(PL.slice(1).map(p=>p.name))},chime:{opts:['On','Off']}};
+const fmtCfg=(S,k)=>{const e=EDIT[k],v=S.cfg[k];return e.fmt?e.fmt(v):v};
+
+/* ===================== covers ===================== */
+const PAL=[['#C4A777','#1B1612','#D8A528','#E0654B'],['#233A4D','#EADDBE','#E0654B','#8FBF8A'],['#6B3E2E','#EADDBE','#D8A528','#2A2218'],['#2E4A3A','#EADDBE','#D8A528','#C4A777'],['#E0654B','#14100C','#EADDBE','#D8A528'],['#3B3F58','#D8A528','#EADDBE','#E0654B'],['#EADDBE','#2A2218','#E0654B','#233A4D']];
+const COVERS=[];
+function mkCover(i){const c=document.createElement('canvas');c.width=c.height=412;const g=c.getContext('2d'),p=PAL[i%PAL.length],r=rng(i*97+5);
+  g.fillStyle=p[0];g.fillRect(0,0,412,412);const st=i%5;
+  if(st===0){g.fillStyle=p[1];g.beginPath();g.arc(150+r()*80,160,110,0,7);g.fill();g.fillStyle=p[2];g.beginPath();g.arc(260,250,60,0,7);g.fill();for(let k=0;k<6;k++){g.fillStyle=p[3];g.fillRect(0,300+k*16,412,6)}}
+  else if(st===1){for(let k=0;k<7;k++){g.fillStyle=p[1+k%3];g.beginPath();g.moveTo(-50+k*70,0);g.lineTo(20+k*70,0);g.lineTo(-180+k*70,412);g.lineTo(-250+k*70,412);g.fill()}}
+  else if(st===2){for(let k=7;k>0;k--){g.fillStyle=p[k%4];g.beginPath();g.arc(120,230,k*30,0,7);g.fill()}}
+  else if(st===3){g.fillStyle=p[1];g.beginPath();g.moveTo(0,330);g.lineTo(130,120);g.lineTo(240,300);g.lineTo(310,190);g.lineTo(412,340);g.lineTo(412,412);g.lineTo(0,412);g.fill();g.fillStyle=p[2];g.beginPath();g.arc(300,90,48,0,7);g.fill();g.fillStyle=p[3];g.fillRect(0,350,412,62)}
+  else{for(let y=0;y<9;y++)for(let x=0;x<9;x++){g.fillStyle=p[1+(x+y)%3];g.beginPath();g.arc(30+x*44,30+y*44,9+((x*y)%4)*2,0,7);g.fill()}g.strokeStyle=p[2];g.lineWidth=26;g.beginPath();g.arc(206,206,150,0.4,3.6);g.stroke()}
+  g.fillStyle='rgba(0,0,0,.35)';g.beginPath();g.arc(206,38,13,0,7);g.fill();g.fillStyle=p[2];g.beginPath();g.arc(206,38,7,0,7);g.fill();
+  return c.toDataURL('image/png');}
+(function(){const d=document.createElement('div');d.style.cssText='position:absolute;width:0;height:0;overflow:hidden';let h='<svg width="0" height="0"><defs>';
+  for(let i=0;i<ALBUMN.length;i++){h+=`<image id="cv${i}" width="206" height="206" href="${mkCover(i)}"/>`}
+  d.innerHTML=h+'</defs></svg>';document.body.appendChild(d);})();
+
+/* ===================== svg helpers ===================== */
+const mc=document.createElement('canvas').getContext('2d');
+const fontStr=(k,s)=>k==='d'?`500 ${s}px Fraunces, Georgia, serif`:`400 ${s}px "DM Mono", "Courier New", monospace`;
+const tw=(s,k,z)=>{mc.font=fontStr(k,z);return mc.measureText(s).width};
+function fit(s,k,z,w){if(tw(s,k,z)<=w)return s;let lo=0,hi=s.length;while(lo<hi){const m=(lo+hi+1)>>1;if(tw(s.slice(0,m).trimEnd()+'\u2026',k,z)<=w)lo=m;else hi=m-1}return s.slice(0,lo).trimEnd()+'\u2026'}
+function wrap(s,k,z,w,maxL){const ws=s.split(' '),lines=[];let cur='';
+  for(let i=0;i<ws.length;i++){const test=cur?cur+' '+ws[i]:ws[i];if(tw(test,k,z)<=w||!cur){cur=test;continue}
+    if(lines.length===maxL-1){cur=cur+' '+ws.slice(i).join(' ');break}lines.push(cur);cur=ws[i]}
+  lines.push(fit(cur,k,z,w));return lines}
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+function TX(x,y,s,o={}){return `<text x="${x}" y="${y}" class="${o.k||'m'}" font-size="${o.z||14}" fill="${o.f||C.cream}" text-anchor="${o.a||'middle'}" dominant-baseline="central"${o.ls?` letter-spacing="${o.ls}"`:''}${o.op!=null?` opacity="${o.op}"`:''}>${esc(s)}</text>`}
+const pt=(r,d,cx=CX,cy=CY)=>{const a=(d-90)*Math.PI/180;return[cx+r*Math.cos(a),cy+r*Math.sin(a)]};
+function arcC(cx,cy,r,a0,a1,sw,col,cap='butt',ex=''){if(a1-a0<=0.01)return '';
+  if(a1-a0>=359.9)return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${col}" stroke-width="${sw}" ${ex}/>`;
+  const[x0,y0]=pt(r,a0,cx,cy),[x1,y1]=pt(r,a1,cx,cy);
+  return `<path d="M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 ${a1-a0>180?1:0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="${cap}" ${ex}/>`}
+const arc=(r,a0,a1,sw,col,cap,ex)=>arcC(CX,CY,r,a0,a1,sw,col,cap,ex);
+const IC={
+ songs:['<path d="M4 7h16M4 12h16M4 17h10"/>'],
+ normal:['<path d="M4 12h13M13 7l5 5-5 5"/>'],
+ shuffle:['<path d="M3 7h3c5 0 6 10 11 10h3M3 17h3c1.6 0 2.8-.8 3.8-2M14 8.4C15 7.5 16 7 17 7h3M17 4l3 3-3 3M17 14l3 3-3 3"/>'],
+ repeatall:['<path d="M4 11V9a3 3 0 0 1 3-3h12M16 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3"/>'],
+ repeatone:['<path d="M4 11V9a3 3 0 0 1 3-3h12M16 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3"/><path d="M11 10.5l1.5-1.2V15"/>'],
+ timer:['<circle cx="12" cy="13.5" r="7"/><path d="M12 13.5V9.5M9.5 3h5M12 3v3.5"/>'],
+ bt:['<path d="M7 7.5l10 9-5 4.5V3l5 4.5-10 9"/>'],
+ settings:['<path d="M4 7h8M16 7h4M4 12h2M10 12h10M4 17h10M18 17h2"/><circle cx="14" cy="7" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="17" r="2"/>'],
+ speaker:['<path d="M4 10v4h4l5 4V6l-5 4z"/><path d="M16 9.5a4 4 0 0 1 0 5M18.5 7a7.5 7.5 0 0 1 0 10"/>'],
+ play:['<path d="M7 4.5v15l12-7.5z"/>',1],
+ pause:['<rect x="6" y="4.5" width="4.2" height="15" rx="1"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1"/>',1]};
+function ico(n,x,y,s,col,sw=2.2){const d=IC[n],f=d[1];return `<g transform="translate(${(x-s/2).toFixed(1)} ${(y-s/2).toFixed(1)}) scale(${s/24})" fill="${f?col:'none'}" stroke="${f?'none':col}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${d[0]}</g>`}
+const tri=(x,y,dir,s,col)=>`<polygon points="${dir>0?`${x-s/2},${y-s} ${x+s/2},${y} ${x-s/2},${y+s}`:`${x+s/2},${y-s} ${x-s/2},${y} ${x+s/2},${y+s}`}" fill="${col}"/>`;
+
+/* ===================== state ===================== */
+function newState(){return{screen:'home',t:0,angle:0,vol:60,playing:true,mode:'normal',curPl:1,curIdx:3,pos:84,btOff:false,ringIdx:0,
+ c:{playlists:1,songs:0,bluetooth:0,settings:0,tset:0},browsePl:1,edit:null,volUntil:0,
+ bt:{conn:0,connecting:-1,until:0},
+ cfg:{bright:80,sleep:'Off',focus:25,short:5,long:15,every:4,bmusic:'Pause',fpl:'None',chime:'On'},
+ tm:{active:false,phase:'focus',running:false,ready:false,rem:1500,total:1500,done:0},
+ act:0,actUntil:0,confirmEnd:false,alert:null,pausedByTimer:false,audio:'(none yet)',lastTurn:-999,inputs:[]};}
+let S=newState(),SPEED=1,ACCEL=true,NOWMS=()=>performance.now();
+const cur=s=>PL[s.curPl].songs[s.curIdx];
+const phaseTotal=(s,ph)=>s.cfg[ph]*60;
+
+/* ===================== render ===================== */
+const BG=`<rect width="240" height="240" fill="${C.ink}"/>`;
+function artLayer(S,dim){const sg=cur(S);return `<clipPath id="cl"><circle cx="120" cy="120" r="103"/></clipPath><g clip-path="url(#cl)"><use id="art" href="#cv${sg.album}" x="17" y="17" transform="rotate(${S.angle.toFixed(1)} 120 120)"/></g>`+
+ `<circle cx="120" cy="120" r="101.5" fill="none" stroke="#000" stroke-width="3"/><circle cx="120" cy="120" r="94" fill="none" stroke="rgba(0,0,0,.22)"/><circle cx="120" cy="120" r="86" fill="none" stroke="rgba(0,0,0,.16)"/>`+
+ (dim?`<circle cx="120" cy="120" r="104" fill="${C.ink}" opacity="${dim}"/>`:'')}
+const spindle=`<circle cx="120" cy="120" r="7" fill="${C.ink}" stroke="${C.kraft}" stroke-width="2"/><circle cx="120" cy="120" r="2" fill="${C.gold}"/>`;
+function lanes(S,showT=true){let o='';const sg=cur(S),fr=Math.min(1,S.pos/sg.dur),tm=S.tm;
+ o+=arc(116,0,360,4,C.faint);if(fr>0){o+=arc(116,0,fr*360,4,C.gold);const[x,y]=pt(116,fr*360);o+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" fill="${C.gold}"/>`}
+ if(showT&&tm.active){const pc=PH[tm.phase].c;o+=arc(109,0,360,3,'rgba(234,221,190,.10)');
+  if(tm.ready){o+=arc(109,0,360,3,pc,'butt',`opacity="${(Math.floor(S.t/500)%2)?.35:1}"`)}else{o+=arc(109,0,Math.max(1,tm.rem/tm.total*360),3,pc)}}
+ return o}
+function timerPill(S,y){const tm=S.tm;if(!tm.active)return '';const pc=PH[tm.phase].c;
+ const nm=tm.phase==='focus'?'FOCUS':tm.phase==='short'?'BREAK':'LONG';
+ let txt=tm.ready?'FOCUS READY':(!tm.running?'PAUSED '+mmss(tm.rem):nm+' '+mmss(tm.rem));
+ const w=tw(txt,'m',14)+28;let o=`<rect x="${120-w/2}" y="${y-11}" width="${w}" height="22" rx="11" fill="${C.ink}" fill-opacity=".8" stroke="${pc}" stroke-width="2"${tm.ready&&Math.floor(S.t/500)%2?' stroke-opacity=".3"':''}/>`;
+ o+=TX(120,y+.5,txt,{z:14,f:pc});o+=pips(S,y+21,3.6,13,true);return o}
+function pips(S,y,r,gap,small){const tm=S.tm;let o='';for(let i=0;i<4;i++){const x=120+(i-1.5)*gap,pc=PH.focus.c;
+ if(i<tm.done)o+=`<circle cx="${x}" cy="${y}" r="${r}" fill="${pc}"/>`;
+ else if(i===tm.done&&tm.phase==='focus'&&tm.active)o+=`<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${pc}" stroke-width="${small?1.6:2.2}"/>`;
+ else o+=`<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="rgba(234,221,190,.55)" stroke-width="1.3"/>`}return o}
+function homeView(S){const sg=cur(S);let o=BG+artLayer(S)+spindle;
+ if(S.btOff)return waitView(S);
+ const vol=S.volUntil>S.t;
+ if(vol){o+=`<circle cx="120" cy="120" r="103" fill="${C.ink}" opacity=".7"/>`;const a0=135,a1=405,v=S.vol/100;
+  o+=arc(112,a0,a1,9,'rgba(234,221,190,.16)','round')+(S.vol>0?arc(112,a0,a0+(a1-a0)*v,9,C.cream,'round'):'');
+  o+=ico('speaker',120,72,26,C.cream)+TX(120,122,String(S.vol),{k:'d',z:48})+TX(120,160,'VOLUME',{z:12,f:C.dim,ls:2});return o}
+ o+=lanes(S);
+ /* title plate */
+ o+=`<rect x="44" y="153" width="152" height="35" rx="12" fill="${C.ink}" fill-opacity=".74"/>`;
+ o+=TX(120,164,fit(sg.title,"d",14,138),{k:'d',z:14})+TX(120,179,fit(sg.artist,"m",12,138),{z:12,f:C.dim});
+ /* time pill */
+ const tt=mmss(S.pos)+' / '+mmss(sg.dur);const w=tw(tt,'m',12)+(S.playing?18:36);
+ o+=`<rect x="${120-w/2}" y="191.5" width="${w}" height="19" rx="9.5" fill="${C.ink}" fill-opacity=".74"/>`;
+ if(S.playing)o+=TX(120,201,tt,{z:12});else{o+=ico('pause',120-w/2+14,201,13,C.gold)+TX(120+8,201,tt,{z:12})}
+ if(S.mode!=='normal')o+=`<circle cx="120" cy="49" r="12" fill="${C.ink}" fill-opacity=".74"/>`+ico(S.mode,120,49,16,C.cream,2.4);
+ o+=timerPill(S,77);return o}
+function waitView(S){let o=BG+artLayer(S,.84);o+=arc(116,0,360,4,C.faint)+arc(116,0,Math.min(1,S.pos/cur(S).dur)*360,4,'rgba(216,165,40,.4)');
+ const a=(S.t/7)%360;o+=arc(110,a,a+70,3,C.gold,'round');
+ o+=`<g opacity="${(.65+.35*Math.sin(S.t/300)).toFixed(2)}">${ico('bt',120,78,38,C.gold,2)}</g>`;
+ o+=TX(120,118,'Waiting for speaker',{k:'d',z:16})+TX(120,140,fit('Last: '+BTDEV[0].name,'m',12,150),{z:12,f:C.dim});
+ o+=`<rect x="40" y="158" width="160" height="26" rx="13" fill="none" stroke="${C.gold}" stroke-width="1.5"/>`+TX(120,171.5,'push: Bluetooth',{z:14,f:C.gold});
+ if(S.tm.active)o+=timerPill(S,206);return o}
+function ringVal(S,id){const tm=S.tm;
+ if(id==='mode')return['Play mode',MODEN[S.mode],'push: change'];
+ if(id==='timer')return['Timer',!tm.active?S.cfg.focus+' min focus':tm.ready?'Focus ready':(tm.phase==='focus'?'Focus ':tm.phase==='short'?'Break ':'Long break ')+mmss(tm.rem),'push: open'];
+ if(id==='bt')return['Bluetooth',S.bt.conn>=0&&!S.btOff?BTDEV[S.bt.conn].name:'Not connected','push: open'];
+ if(id==='settings')return['Settings','Battery 78%','push: open'];
+ return['Songs',PL[S.curPl].name,'push: browse']}
+function ringView(S){let o=BG+artLayer(S)+`<circle cx="120" cy="120" r="121" fill="${C.ink}" opacity=".8"/>`+"";
+ const R=92;o+=`<circle cx="120" cy="120" r="${R}" fill="none" stroke="rgba(234,221,190,.12)" stroke-width="1.5"/>`;
+ const sa=S.ringIdx*72;o+=arc(118.5,sa-14,sa+14,3,C.gold,'round');
+ RING.forEach((id,i)=>{const a=i*72,[x,y]=pt(R,a),sel=i===S.ringIdx,r=sel?22:18;
+  o+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${sel?C.gold:C.ink2}" stroke="${sel?C.gold:'rgba(234,221,190,.3)'}" stroke-width="1.5"/>`;
+  const ic=id==='mode'?S.mode:id;o+=ico(ic,x,y,sel?24:20,sel?C.ink:C.cream);
+  if(id==='timer'&&S.tm.active){const tm=S.tm;o+=arcC(x,y,r+4,0,tm.ready?360:Math.max(2,tm.rem/tm.total*360),3,PH[tm.phase].c,'butt')}
+  if(id==='bt'&&S.btOff)o+=`<circle cx="${(x+r*.7).toFixed(1)}" cy="${(y-r*.7).toFixed(1)}" r="4" fill="${C.focus}"/>`});
+ const[nm,vl,hn]=ringVal(S,RING[S.ringIdx]);
+ o+=TX(120,106,nm,{k:'d',z:24})+TX(120,136,fit(vl,'m',14,132),{z:14,f:C.gold})+TX(120,166,hn,{z:12,f:C.dim});return o}
+function rowsFor(S){
+ switch(S.screen){
+ case 'playlists':return{h:'PLAYLISTS',rows:PL.map((p,i)=>({t:p.name,s:p.songs.length+' songs',cur:i===S.curPl})),hint:['push: open']};
+ case 'songs':{const p=PL[S.browsePl];return{h:p.name.toUpperCase(),rows:p.songs.map((x,i)=>({t:x.title,s:x.artist+' \u00b7 '+mmss(x.dur),cur:S.browsePl===S.curPl&&i===S.curIdx})),hint:['push: play']}}
+ case 'bluetooth':return{h:'BLUETOOTH',rows:BTDEV.map((d,i)=>({t:d.name,s:S.bt.connecting===i?'Connecting\u2026':(S.bt.conn===i&&!S.btOff)?'Connected':d.st==='saved'?'Saved':'Found nearby',cur:S.bt.conn===i&&!S.btOff,dim:false})),hint:['push: connect']};
+ case 'settings':return{h:'SETTINGS',rows:[{t:'Brightness',k:'bright'},{t:'Auto-sleep',k:'sleep'},{t:'Timer',s:'lengths, break music',nav:'tset'},{t:'Battery',s:'78%, about 9 h left',info:1},{t:'About',s:'Vinyl player v0.5',info:1}].map(r=>r.k?Object.assign(r,{s:fmtCfg(S,r.k)}):r),hint:['push: open or edit']};
+ case 'tset':return{h:'TIMER',rows:[['Focus length','focus'],['Short break','short'],['Long break','long'],['Long break after','every'],['Music in breaks','bmusic'],['Focus playlist','fpl'],['Chime','chime']].map(([t,k])=>({t,k,s:fmtCfg(S,k)})),hint:['push: edit']}}}
+function listView(S){const{h,rows,hint}=rowsFor(S),n=rows.length,ci=Math.min(S.c[S.screen],n-1);let o=BG;
+ for(const r of [100,80,60,40])o+=`<circle cx="120" cy="120" r="${r}" fill="none" stroke="rgba(234,221,190,.045)"/>`;
+ o+=TX(120,22,fit(h,'m',12,124),{z:12,f:C.cream,ls:1.5})+TX(120,38,(ci+1)+' / '+n,{z:12,f:C.dim});
+ const row=rows[ci],ed=S.edit&&row.k===S.edit.key;
+ /* plate */
+ o+=`<rect x="22" y="86" width="196" height="68" rx="14" fill="${C.gold}" fill-opacity="${ed?.24:.12}" stroke="${C.gold}" stroke-width="${ed?3:1.5}"/>`;
+ let lines=wrap(row.t,'d',16,170,2);const ty=lines.length===2?[103,121]:[110];
+ lines.forEach((l,i)=>o+=TX(120,ty[i],l,{k:'d',z:16}));
+ const sy=lines.length===2?141:134;
+ if(ed){const v=fmtCfg(S,row.k),ww=tw(v,'m',14);o+=TX(120,sy,v,{z:14,f:C.gold});o+=tri(120-ww/2-12,sy,-1,5,C.gold)+tri(120+ww/2+12,sy,1,5,C.gold)}
+ else o+=TX(120,sy,fit(row.s||'','m',12,170),{z:12,f:row.nav?C.gold:C.dim});
+ if(row.cur)o+=`<circle cx="22" cy="120" r="5" fill="${C.gold}"/>`;
+ if(row.nav)o+=tri(204,120,1,5,C.gold);
+ /* neighbours */
+ [[-1,62],[1,178]].forEach(([d,y])=>{const r=rows[ci+d];if(!r)return;o+=TX(120,y,fit(r.t,'d',14,150),{k:'d',z:14,f:r.cur?C.gold:C.cream,op:.6})});
+ /* rim scroll thumb */
+ const a0=215,span=290;o+=arc(116,a0,a0+span,2,'rgba(234,221,190,.18)');
+ const ta=a0+(n>1?ci/(n-1):.5)*span;o+=arc(116,ta-4,ta+4,6,C.cream,'round');
+ /* hint */
+ const hh=ed?['push: save','hold: cancel']:hint;hh.forEach((t,i)=>o+=TX(120,hh.length===2?208+i*15:214,t,{z:12,f:C.dim}));
+ return o}
+function timerView(S){const tm=S.tm,sg=cur(S);let o=BG;
+ for(const r of [80,60,40])o+=`<circle cx="120" cy="120" r="${r}" fill="none" stroke="rgba(234,221,190,.04)"/>`;
+ const fr=Math.min(1,S.pos/sg.dur);o+=arc(118.5,0,360,2,C.faint)+arc(118.5,0,fr*360,2,C.gold);
+ if(!tm.active){const m=S.cfg.focus,pc=C.focus;
+  o+=arc(108,0,360,9,'rgba(234,221,190,.10)')+arc(108,0,Math.max(1,m*6),9,pc);
+  for(let i=0;i<60;i++){const maj=i%5===0,[x0,y0]=pt(maj?91:95,i*6),[x1,y1]=pt(99,i*6);o+=`<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="${C.cream}" stroke-opacity="${maj?.7:.28}" stroke-width="${maj?1.6:1}"/>`}
+  [['15',90],['30',180],['45',270]].forEach(([l,a])=>{const[x,y]=pt(80,a);o+=TX(x,y,l,{z:12,f:C.dim})});o+=TX(120,40,'60',{z:12,f:C.dim});
+  const[hx,hy]=pt(108,m*6);o+=`<circle cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="9" fill="${C.cream}" stroke="${C.ink}" stroke-width="2"/><circle cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="3" fill="${pc}"/>`;
+  o+=TX(120,72,'FOCUS',{z:14,f:pc,ls:2})+TX(120,110,String(m),{k:'d',z:48})+TX(120,140,'minutes',{z:12,f:C.dim})+TX(120,162,'push: start',{z:14});
+  o+=TX(120,181,`breaks ${S.cfg.short} \u00b7 ${S.cfg.long}`,{z:12,f:C.dim});return o}
+ const pc=PH[tm.phase].c,ses=tm.done+1;
+ o+=arc(108,0,360,9,'rgba(234,221,190,.10)');
+ if(tm.ready)o+=arc(108,0,360,9,pc,'butt',`opacity="${(Math.floor(S.t/500)%2)?.35:1}"`);else o+=arc(108,0,Math.max(1,tm.rem/tm.total*360),9,pc);
+ const nm=tm.phase==='focus'?`FOCUS ${Math.min(4,ses)}/4`:tm.phase==='short'?'SHORT BREAK':'LONG BREAK';
+ o+=TX(120,74,tm.ready?`READY: FOCUS ${Math.min(4,ses)}/4`:(tm.running?nm:nm+' \u00b7 PAUSED'),{z:14,f:tm.running||tm.ready?pc:C.cream,ls:1});
+ o+=TX(120,118,tm.ready?mmss(tm.total):mmss(tm.rem),{k:'d',z:48,f:tm.running||tm.ready?C.cream:C.dim});
+ o+=pips(S,152,5,17,false);
+ const A=['pause','skip','end','music'][S.act];let at,col=C.cream;
+ if(A==='pause')at=tm.ready?'push: start focus':tm.running?'push: pause':'push: resume';
+ else if(A==='skip')at='push: skip phase';else if(A==='end')at=S.confirmEnd?'push again: end':'push: end timer';else at=S.playing?'push: pause music':'push: play music';
+ if(S.confirmEnd)col=C.focus;
+ const aw=tw(at,'m',14);o+=TX(120,182,at,{z:14,f:col});
+ if(S.act!==0||S.actUntil>S.t){o+=tri(120-aw/2-12,182,-1,5,C.dim)+tri(120+aw/2+12,182,1,5,C.dim)}
+ o+=TX(120,206,fit((S.playing?'\u25B6 ':'')+sg.title,'m',12,96).replace('\u25B6 ',''),{z:12,f:S.playing?C.gold:C.dim});return o}
+function alertView(S){const a=S.alert,tm=S.tm,blink=Math.floor(S.t/600)%2===0;let o=BG;
+ const pc=PH[a.type==='focusDone'?tm.phase:'focus'].c;
+ o+=arc(111,0,360,14,pc,'butt',`opacity="${blink?1:.3}"`);
+ const sp=S.btOff?'no speaker':'chime played';
+ if(a.type==='focusDone'){
+  o+=TX(120,66,'FOCUS DONE',{z:14,f:pc,ls:2})+TX(120,112,mmss(tm.rem),{k:'d',z:48})+TX(120,148,tm.phase==='long'?'long break running':'short break running',{z:14,f:C.cream});
+  o+=TX(120,172,`${tm.done} of 4 focus done`,{z:12,f:C.dim});}
+ else{o+=TX(120,66,'BREAK OVER',{z:14,f:C.focus,ls:2})+TX(120,112,'Focus',{k:'d',z:48,f:C.focus})+TX(120,148,`session ${tm.done+1} of 4`,{z:14});
+  o+=`<rect x="62" y="160" width="116" height="26" rx="13" fill="${C.focus}"/>`+TX(120,173.5,'push: start',{z:14,f:C.ink});}
+ o+=TX(120,a.type==='focusDone'?192:204,fit(sp,'m',12,a.type==='focusDone'?150:100),{z:12,f:S.btOff?C.focus:C.dim});
+ return o}
+function R(S){if(S.alert)return alertView(S);
+ switch(S.screen){case 'home':return homeView(S);case 'ring':return ringView(S);case 'timer':return timerView(S);default:return listView(S)}}
+
+/* ===================== logic ===================== */
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+function stepFor(){const n=NOWMS(),dt=n-S.lastTurn;S.lastTurn=n;if(!ACCEL)return 1;return dt<60?5:dt<130?2:1}
+function advance(dir,auto){const p=PL[S.curPl].songs,n=p.length;let i=S.curIdx;
+ if(auto&&S.mode==='repeatone'){S.pos=0;return}
+ if(S.mode==='shuffle'&&n>1){let j;do{j=Math.floor(Math.random()*n)}while(j===i);i=j}
+ else{i+=dir;if(i>=n){if(auto&&S.mode==='normal'){S.curIdx=0;S.pos=0;S.playing=false;return}i=0}if(i<0)i=n-1}
+ S.curIdx=i;S.pos=0;if(!S.btOff&&!(S.pausedByTimer))S.playing=true}
+function musicResume(){if(S.pausedByTimer){S.pausedByTimer=false;if(!S.btOff)S.playing=true}}
+function startFocus(fresh){const tm=S.tm;tm.active=true;tm.phase='focus';tm.total=tm.rem=phaseTotal(S,'focus');tm.running=true;tm.ready=false;S.act=0;S.confirmEnd=false;
+ if(fresh){tm.done=0;if(S.cfg.fpl!=='None'){const i=PL.findIndex(p=>p.name===S.cfg.fpl);if(i>0){S.curPl=i;S.curIdx=0;S.pos=0;if(!S.btOff)S.playing=true}}}
+ musicResume()}
+function toBreak(){const tm=S.tm;tm.phase=tm.done>=S.cfg.every?'long':'short';tm.total=tm.rem=phaseTotal(S,tm.phase);tm.running=true;
+ if(S.cfg.bmusic==='Pause'&&S.playing){S.playing=false;S.pausedByTimer=true}}
+function phaseEnd(){const tm=S.tm;
+ if(tm.phase==='focus'){tm.done++;toBreak();S.alert={type:'focusDone',since:S.t};
+  S.audio=S.btOff?'Focus done: no speaker, screen only.':(S.cfg.chime==='On'?'Focus done: chime in headphones, music ducked 2 s, then '+(S.cfg.bmusic==='Pause'?'paused for break.':'kept playing.'):'Focus done: chime off, screen only.')}
+ else{if(tm.phase==='long')tm.done=0;tm.phase='focus';tm.total=tm.rem=phaseTotal(S,'focus');tm.running=false;tm.ready=true;S.alert={type:'breakDone',since:S.t};
+  S.audio=S.btOff?'Break over: no speaker, screen only.':'Break over: chime in headphones. Timer waits for a push.'}}
+function skipPhase(){const tm=S.tm;if(tm.phase==='focus'){tm.done++;toBreak()}else{if(tm.phase==='long')tm.done=0;startFocus(false)}tm.ready=false}
+function endTimer(){const tm=S.tm;tm.active=false;tm.running=false;tm.ready=false;tm.done=0;tm.phase='focus';tm.total=tm.rem=phaseTotal(S,'focus');S.confirmEnd=false;S.act=0;musicResume()}
+function update(dt){S.t+=dt*1000;
+ if(S.playing&&!S.btOff){S.pos+=dt;const d=cur(S).dur;if(S.pos>=d)advance(1,true)}
+ if(S.playing&&!S.btOff)S.angle=(S.angle+dt*70)%360;
+ const tm=S.tm;if(tm.active&&tm.running){tm.rem-=dt*SPEED;if(tm.rem<=0)phaseEnd()}
+ if(S.bt.connecting>=0&&S.t>=S.bt.until){S.bt.conn=S.bt.connecting;S.bt.connecting=-1;S.btOff=false}
+ if(S.actUntil&&S.t>S.actUntil){S.act=0;S.confirmEnd=false;S.actUntil=0}}
+const NAV={ring:{mode:null,timer:'timer',bt:'bluetooth',settings:'settings',songs:'playlists'}};
+function press(kind){S.inputs.push(kind);if(S.inputs.length>14)S.inputs.shift();COUNT++;
+ if(S.alert){const a=S.alert;S.alert=null;if(a.type==='breakDone'&&kind==='push'){startFocus(false)}return}
+ const sc=S.screen;
+ if(kind==='next'||kind==='prev'){if(S.btOff){}else advance(kind==='next'?1:-1,false);if(!S.btOff)S.playing=true;S.pausedByTimer=false;return}
+ const dir=kind==='turn+'?1:kind==='turn-'?-1:0;
+ if(sc==='home'){
+  if(dir&&!S.btOff){S.vol=clamp(S.vol+dir*5,0,100);S.volUntil=S.t+1500}
+  else if(kind==='push'){if(S.btOff){S.screen='bluetooth';S.ringIdx=2}else{S.playing=!S.playing;S.pausedByTimer=false}}
+  else if(kind==='hold'){S.screen='ring';S.ringIdx=0}
+  return}
+ if(sc==='ring'){
+  if(dir)S.ringIdx=(S.ringIdx+dir+5)%5;
+  else if(kind==='hold')S.screen='home';
+  else if(kind==='push'){const id=RING[S.ringIdx];
+   if(id==='mode')S.mode=MODES[(MODES.indexOf(S.mode)+1)%4];
+   else if(id==='songs'){S.screen='playlists';S.c.playlists=S.curPl}
+   else S.screen=NAV.ring[id]}
+  return}
+ if(sc==='timer'){const tm=S.tm;
+  if(kind==='hold'){S.screen='ring';S.ringIdx=1;S.act=0;S.confirmEnd=false;return}
+  if(!tm.active){if(dir)S.cfg.focus=clamp(S.cfg.focus+dir*stepFor(),5,60);else if(kind==='push')startFocus(true);return}
+  if(dir){S.act=(S.act+dir+4)%4;S.confirmEnd=false;S.actUntil=S.act?S.t+4000:0;return}
+  if(kind==='push'){const A=['pause','skip','end','music'][S.act];
+   if(A==='pause'){if(tm.ready)startFocus(false);else tm.running=!tm.running}
+   else if(A==='skip')skipPhase();
+   else if(A==='end'){if(S.confirmEnd){endTimer();S.screen='ring';S.ringIdx=1}else{S.confirmEnd=true;S.actUntil=S.t+4000}}
+   else{S.pausedByTimer=false;if(!S.btOff)S.playing=!S.playing}}
+  return}
+ /* list screens */
+ const rw=rowsFor(S).rows,n=rw.length,row=rw[Math.min(S.c[sc],n-1)];
+ if(S.edit){const e=EDIT[S.edit.key];
+  if(dir){if(e.opts){const i=e.opts.indexOf(S.cfg[S.edit.key]);S.cfg[S.edit.key]=e.opts[(i+dir+e.opts.length)%e.opts.length]}else S.cfg[S.edit.key]=clamp(S.cfg[S.edit.key]+dir*e.step*(e.step===1?stepFor():1),e.min,e.max)}
+  else if(kind==='push')S.edit=null;else if(kind==='hold'){S.cfg[S.edit.key]=S.edit.orig;S.edit=null}
+  return}
+ if(dir){const k=n>30?stepFor():1;S.c[sc]=clamp(S.c[sc]+dir*k,0,n-1);return}
+ if(kind==='hold'){
+  if(sc==='songs')S.screen='playlists';else if(sc==='tset')S.screen='settings';
+  else{S.screen='ring';S.ringIdx=sc==='playlists'?4:sc==='bluetooth'?2:3}return}
+ if(kind==='push'){
+  if(sc==='playlists'){S.browsePl=S.c.playlists;S.screen='songs';S.c.songs=S.browsePl===S.curPl?S.curIdx:0}
+  else if(sc==='songs'){S.curPl=S.browsePl;S.curIdx=S.c.songs;S.pos=0;S.pausedByTimer=false;S.screen='home';if(!S.btOff)S.playing=true}
+  else if(sc==='bluetooth'){const i=S.c.bluetooth;if(S.bt.conn===i&&!S.btOff){S.btOff=true;S.playing=false}else{S.bt.connecting=i;S.bt.until=S.t+1400}}
+  else if(row.k)S.edit={key:row.k,orig:S.cfg[row.k]};
+  else if(row.nav){S.screen=row.nav}}}
+function legend(S){
+ if(S.alert){const b=S.alert.type==='breakDone';return{turn:'Closes the alert',push:b?'Closes it and starts focus':'Closes the alert',hold:'Closes the alert',next:'Closes the alert',prev:'Closes the alert'}}
+ const tr={next:'Next track',prev:'Previous track'},sc=S.screen;
+ if(sc==='home')return S.btOff?Object.assign({turn:'Nothing (no speaker)',push:'Open Bluetooth list',hold:'Open the ring'},tr):Object.assign({turn:'Volume',push:S.playing?'Pause':'Play',hold:'Open the ring'},tr);
+ if(sc==='ring')return Object.assign({turn:'Move highlight round the rim',push:'Choose it (Play mode: change)',hold:'Close ring, back to record'},tr);
+ if(sc==='timer'){if(!S.tm.active)return Object.assign({turn:'Set focus minutes',push:'Start focus',hold:'Back to ring'},tr);
+  return Object.assign({turn:'Pick action: pause, skip, end, music',push:'Do the action shown',hold:'Back to ring (timer keeps running)'},tr)}
+ if(S.edit)return Object.assign({turn:'Change value',push:'Save',hold:'Cancel edit'},tr);
+ const m={playlists:['Scroll playlists','Open playlist','Back to ring'],songs:['Scroll songs (fast turn skips 5)','Play this song','Back to playlists'],bluetooth:['Scroll devices','Connect (connected one: disconnect)','Back to ring'],settings:['Scroll settings','Open or edit row','Back to ring'],tset:['Scroll settings','Edit row','Back to Settings']}[sc];
+ return Object.assign({turn:m[0],push:m[1],hold:m[2]},tr)}
+
+/* ===================== scenarios (for sheet + goto) ===================== */
+const SCEN=[
+['home','Now Playing. The record, gold progress along the rim, title and time over the art.',s=>{}],
+['home-timer','Same screen with a focus session running. The thin terracotta inner lane drains; the pill says how long is left; four pips show the session.',s=>{Object.assign(s.tm,{active:true,phase:'focus',running:true,rem:17*60+42,total:1500,done:2});s.mode='shuffle'}],
+['volume','Turn the knob on the record: the rim becomes the volume dial for 1.5 s.',s=>{s.volUntil=1e12;s.vol=62}],
+['ring','Hold: the ring opens over the dimmed record, always on Play mode. Centre names the highlighted item and its value.',s=>{s.screen='ring';s.ringIdx=0}],
+['ring-timer','Turn: the highlight walks the rim. The timer node carries its own tiny progress arc.',s=>{s.screen='ring';s.ringIdx=1;Object.assign(s.tm,{active:true,phase:'focus',running:true,rem:17*60+42,total:1500,done:2})}],
+['playlists','Playlists as a three-row drum. The rim thumb shows position. Browsing leaves the music alone.',s=>{s.screen='playlists';s.c.playlists=2}],
+['songs','Songs. A dot marks the playing song. A long title gets two lines in the centre plate.',s=>{s.screen='songs';s.browsePl=1;s.c.songs=17}],
+['songs-long','Worst case: a 70-character title, cut at two lines with an ellipsis.',s=>{s.screen='songs';s.browsePl=1;s.c.songs=2;s.curPl=1;s.curIdx=2}],
+['timer-idle','Timer, not started. Turn dials the minutes round the rim, push starts.',s=>{s.screen='timer'}],
+['timer-focus','Focus running. The big lane is the timer, the gold hairline outside is still the song. Pips: session 3 of 4.',s=>{s.screen='timer';Object.assign(s.tm,{active:true,phase:'focus',running:true,rem:17*60+42,total:1500,done:2})}],
+['timer-actions','Turning on a running timer cycles one action line: pause, skip, end, music. Push does what it says.',s=>{s.screen='timer';s.act=1;s.actUntil=1e12;Object.assign(s.tm,{active:true,phase:'focus',running:true,rem:17*60+42,total:1500,done:2})}],
+['timer-break','Short break. Blue and sage are breaks, terracotta is focus. The music has paused for the break.',s=>{s.screen='timer';s.playing=false;s.pausedByTimer=true;Object.assign(s.tm,{active:true,phase:'short',running:true,rem:3*60+12,total:300,done:1})}],
+['alert-focus-done','Focus ends. The rim blinks, the break has already started, and the line says whether a chime was heard.',s=>{s.screen='home';Object.assign(s.tm,{active:true,phase:'short',running:true,rem:300,total:300,done:2});s.alert={type:'focusDone',since:0}}],
+['alert-break-over','Break ends. The timer waits for a push so unattended time is not counted as focus.',s=>{s.screen='home';Object.assign(s.tm,{active:true,phase:'focus',running:false,ready:true,rem:1500,total:1500,done:2});s.alert={type:'breakDone',since:0}}],
+['bluetooth','Bluetooth is a drum list too. Push connects, the connected one is marked with a dot.',s=>{s.screen='bluetooth';s.c.bluetooth=1}],
+['settings','Settings: short list. A row with a gold arrow opens a sub-list.',s=>{s.screen='settings';s.c.settings=2}],
+['settings-edit','Editing a value: gold border, arrows around the value. Turn changes, push saves, hold cancels.',s=>{s.screen='tset';s.c.tset=0;s.edit={key:'focus',orig:25};s.cfg.focus=30}],
+['waiting','Speaker lost: playback is held, the record dims, and push goes straight to the Bluetooth list.',s=>{s.btOff=true;s.playing=false}]];
+const SCREENS=SCEN.map(x=>x[0]);
+function scenario(name){const s=newState(),d=SCEN.find(x=>x[0]===name);if(d)d[2](s);return s}
+
+/* ===================== live device ===================== */
+let COUNT=0;const live=document.getElementById('live');
+function drawLive(){live.innerHTML=R(S);
+ const l=legend(S),L=document.getElementById('legend');
+ L.innerHTML=[['Turn knob',l.turn],['Push knob',l.push],['Hold knob 0.65 s',l.hold],['NEXT (up)',l.next],['PREV (down)',l.prev]].map(([a,b])=>`<div class="lg"><h4>${a}</h4><div>${b}</div></div>`).join('');
+ const tm=S.tm;document.getElementById('readout').textContent=
+ `screen: ${S.alert?'ALERT over '+S.screen:S.screen}   mode: ${MODEN[S.mode]}   vol: ${S.vol}\nplaying: ${S.playing?'yes':'no'}${S.btOff?' (no speaker)':''}\ntimer: ${tm.active?tm.phase+(tm.running?' running ':tm.ready?' ready ':' paused ')+mmss(tm.rem)+'  done '+tm.done+'/4':'idle'}\naudio: ${S.audio}\ninputs counted: ${COUNT}\nlast: ${S.inputs.slice(-8).join(' ')}`;}
+let last=NOWMS();
+function loop(){const n=NOWMS(),dt=Math.min(.25,(n-last)/1000);last=n;update(dt);drawLive();requestAnimationFrame(()=>setTimeout(loop,60))}
+function spin(){const a=document.getElementById('art');if(a)a.setAttribute('transform',`rotate(${S.angle.toFixed(1)} 120 120)`);requestAnimationFrame(spin)}
+/* knob + inputs */
+let down=false,held=false,pt_=null;const knob=document.getElementById('knob');let knobAng=0;
+function turn(d){knobAng+=d*18;document.getElementById('knobI').style.transform=`rotate(${knobAng}deg)`;press(d>0?'turn+':'turn-')}
+function pushDown(){if(down)return;down=true;held=false;knob.classList.add('down','holdp');pt_=setTimeout(()=>{if(down){held=true;knob.classList.remove('holdp');press('hold')}},650)}
+function pushUp(){if(!down)return;down=false;clearTimeout(pt_);knob.classList.remove('down','holdp');if(!held)press('push')}
+knob.addEventListener('pointerdown',e=>{e.preventDefault();pushDown()});
+window.addEventListener('pointerup',pushUp);
+document.getElementById('tbL').onclick=()=>turn(-1);document.getElementById('tbR').onclick=()=>turn(1);
+function bp(id,k){const b=document.getElementById(id);b.addEventListener('pointerdown',e=>{e.preventDefault();b.classList.add('down');press(k)});['pointerup','pointerleave'].forEach(ev=>b.addEventListener(ev,()=>b.classList.remove('down')))}
+bp('bNext','next');bp('bPrev','prev');
+const caseEl=document.getElementById('case');
+caseEl.addEventListener('wheel',e=>{e.preventDefault();wacc+=e.deltaY;if(Math.abs(wacc)>=40){turn(wacc>0?1:-1);wacc=0}},{passive:false});let wacc=0;
+window.addEventListener('keydown',e=>{if(/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))return;
+ const k=e.key;if(k==='ArrowLeft'||k==='ArrowRight'){e.preventDefault();turn(k==='ArrowRight'?1:-1)}
+ else if(k==='Enter'){e.preventDefault();if(!e.repeat)pushDown()}
+ else if(k==='ArrowUp'||k==='ArrowDown'){e.preventDefault();if(!e.repeat){const b=document.getElementById(k==='ArrowUp'?'bNext':'bPrev');b.classList.add('down');press(k==='ArrowUp'?'next':'prev')}}});
+window.addEventListener('keyup',e=>{if(e.key==='Enter')pushUp();if(e.key==='ArrowUp')document.getElementById('bNext').classList.remove('down');if(e.key==='ArrowDown')document.getElementById('bPrev').classList.remove('down')});
+document.getElementById('spd').onchange=e=>{SPEED=e.target.checked?60:1};
+document.getElementById('spk').onchange=e=>{if(!e.target.checked){S.btOff=true;S.playing=false}else{S.btOff=false;S.bt.conn=0}};
+document.getElementById('rst').onclick=()=>{COUNT=0;S.inputs=[]};
+const jump=document.getElementById('jump');jump.innerHTML=SCREENS.map(n=>`<option>${n}</option>`).join('');jump.onchange=()=>goto(jump.value);
+function goto(name){if(!SCREENS.includes(name))return false;S=scenario(name);S.t=0;jump.value=name;drawLive();return true}
+/* fit to window */
+function fitCase(){const w=document.getElementById('fit').clientWidth,k=Math.min(1,w/1013);caseEl.style.transform=`scale(${k})`;document.getElementById('fit').style.height=(606*k)+'px'}
+window.addEventListener('resize',fitCase);
+
+/* ===================== sheet, flow, tables ===================== */
+function buildFrames(){document.getElementById('frames').innerHTML=SCEN.map(([n,cap,f])=>{const s=newState();f(s);if(n.startsWith('alert')||n==='waiting')s.t=100;
+ return `<div class="fr"><figure><div class="f1"><svg viewBox="0 0 240 240">${R(s)}</svg></div><figcaption><b>${n}</b>${cap}</figcaption></figure></div>`}).join('')}
+function buildFlow(){const bx=(x,y,w,h,t,sub,c)=>`<g><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="${c||'#fff'}" stroke="#241d14" stroke-width="2"/><text x="${x+w/2}" y="${y+(sub?h/2-7:h/2)}" text-anchor="middle" dominant-baseline="central" font-family="Fraunces,serif" font-size="17" font-weight="600" fill="#241d14">${t}</text>${sub?`<text x="${x+w/2}" y="${y+h/2+12}" text-anchor="middle" font-family="DM Mono,monospace" font-size="11" fill="#6a5e45">${sub}</text>`:''}</g>`;
+ const ar=(d,k)=>{const c=k==='d'?'#8a7650':k==='r'?'#c9553d':'#241d14';return `<path d="${d}" fill="none" stroke="${c}" stroke-width="2" ${k==='d'?'stroke-dasharray="6 5"':''} marker-end="url(#ah${k||''})"/>`};
+ const lb=(x,y,t,c)=>`<text x="${x}" y="${y}" font-family="DM Mono,monospace" font-size="11" fill="${c||'#241d14'}" text-anchor="middle">${t}</text>`;
+ const mk=(id,c)=>`<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`;
+ let o=`<defs>${mk('ah','#241d14')}${mk('ahd','#8a7650')}${mk('ahr','#c9553d')}</defs><g transform="translate(0 30)">`;
+ o+=bx(30,230,150,76,'The record','Now Playing','#F6E3A8')+bx(270,230,150,76,'The ring','5 items on the rim','#EAD9AE');
+ o+=bx(560,20,170,56,'Playlists','Songs item','#fff')+bx(810,20,200,56,'Songs','push a song = play it','#fff');
+ o+=bx(560,130,170,56,'Timer','dial, then run','#FBD9CF')+bx(810,130,200,56,'Timer alert','blinks over ANY screen','#F6C9BB');
+ o+=bx(560,240,170,56,'Bluetooth','device list','#fff');
+ o+=bx(560,350,170,56,'Settings','short list','#fff')+bx(810,350,200,56,'Timer settings','lengths, music, playlist','#fff');
+ o+=ar('M180 252H270')+lb(225,242,'hold')+ar('M270 284H180','d')+lb(225,302,'hold');
+ [48,158,268,378].forEach(y=>{o+=ar(`M420 262C490 262 490 ${y} 560 ${y}`)});
+ [48,158,268,378].forEach(y=>{o+=ar(`M560 ${y+16}C500 ${y+16} 490 280 420 280`,'d')});
+ o+=lb(345,214,'push the highlighted item');
+ o+=ar('M730 48H810')+lb(770,40,'push')+ar('M810 64H730','d')+lb(770,82,'hold');
+ o+=ar('M730 378H810')+lb(770,370,'push row')+ar('M810 394H730','d')+lb(770,412,'hold');
+ o+=ar('M730 158H810','r')+lb(770,150,'phase ends','#c9553d')+lb(910,208,'any input closes it','#c9553d');
+ o+=ar('M910 20V-8H105V230')+lb(520,-14,'push a song: plays it and returns to the record (the only way a song changes)');
+ o+=lb(530,452,'Hold inside any list goes up one level (Songs to Playlists, Playlists to ring). Hold in the ring goes to the record.','#6a5e45');
+ o+=lb(530,472,'On the record: turn = volume, push = play/pause. NEXT and PREV change the track on every screen and never change screen.','#6a5e45');
+ o+='</g>';document.getElementById('flowsvg').setAttribute('viewBox','0 0 1060 540');document.getElementById('flowsvg').innerHTML=o}
+function buildTables(){
+ const rows=[['Record (Now Playing)','Volume (rim shows it)','Play / pause','Open the ring','Next track','Previous track'],
+ ['Ring','Move highlight round the rim','Choose item (Play mode cycles in place)','Close, back to record','Next track','Previous track'],
+ ['Playlists / Songs list','Scroll (fast = 5 rows)','Open playlist / play song','Up one level','Next track','Previous track'],
+ ['Bluetooth list','Scroll','Connect (connected one: disconnect)','Back to ring','Next track','Previous track'],
+ ['Settings list','Scroll','Open sub-list or edit row','Back to ring (sub-list: back to Settings)','Next track','Previous track'],
+ ['Editing a value','Change value','Save','Cancel edit','Next track','Previous track'],
+ ['Timer, not started','Dial minutes (5 to 60)','Start focus','Back to ring','Next track','Previous track'],
+ ['Timer, running','Pick action: pause, skip, end, music','Do the action shown (end asks twice)','Back to ring; timer keeps running','Next track','Previous track'],
+ ['Timer alert (any screen)','Close alert','Close; after a break, start focus','Close alert','Close alert','Close alert'],
+ ['Waiting for speaker','nothing','Open Bluetooth list','Open the ring','nothing','nothing']];
+ document.getElementById('ctable').innerHTML='<tr><th>Context</th><th>Turn</th><th>Push</th><th>Hold 0.65 s</th><th>NEXT</th><th>PREV</th></tr>'+rows.map(r=>'<tr>'+r.map(c=>`<td>${c}</td>`).join('')+'</tr>').join('');
+ document.getElementById('counts').innerHTML='<tr><th>Task</th><th>Inputs</th><th>Actions</th><th>Self-test</th></tr>'+COUNTS.map((c,i)=>`<tr><td>${c.task}</td><td>${c.steps}</td><td>${c.n}</td><td id="ct${i}">not run (add ?selftest=1)</td></tr>`).join('')}
+const COUNTS=[
+{task:'Turn on shuffle',steps:'hold, push',n:2},
+{task:'Play a song from another playlist',steps:'hold, turn (1 click CCW to Songs), push, turn to playlist, push, turn to song, push',n:7},
+{task:'Start a 25 min focus session',steps:'hold, turn (1 click CW to Timer), push, push',n:4},
+{task:'Switch Bluetooth device',steps:'hold, turn (2 clicks CW to Bluetooth), push, turn to device, push',n:5},
+{task:'Check the timer while music plays',steps:'look at the record: inner lane and pill',n:0}];
+
+/* ===================== mock api + selftest ===================== */
+window.mock={screens:SCREENS,goto,press,turn:d=>press(d>0?'turn+':'turn-'),advance(sec){const sp=SPEED;for(let i=0;i<sec*10;i++)update(.1)},get state(){return S},set accel(v){ACCEL=v},set speed(v){SPEED=v},render:()=>R(S),count:()=>COUNT};
+function sleep(ms){return new Promise(r=>setTimeout(r,ms))}
+async function selftest(){document.documentElement.classList.add('sel');const out=document.getElementById('selftest');const res=[];ACCEL=false;
+ const log=(n,ok,x)=>{res.push((ok?'PASS ':'FAIL ')+n+(x?' ['+x+']':''))};
+ const run=(seq)=>{COUNT=0;let acts=0,lastTurn=null;seq.forEach(k=>{press(k);if(k.startsWith('turn')){if(lastTurn!==k)acts++;lastTurn=k}else{acts++;lastTurn=null}});return acts};
+ const mark=(i,ok,n)=>{const c=document.getElementById('ct'+i);if(c)c.textContent=(ok?'PASS: ':'FAIL: ')+n+' actions'};
+ /* 1 shuffle */
+ goto('home');let a=run(['hold','push']);let ok=S.mode==='shuffle'&&S.screen==='ring';log('shuffle in 2 actions',ok,a);mark(0,ok&&a===2,a);
+ /* 2 song from another playlist */
+ goto('home');const was=S.curPl;a=run(['hold','turn-','push','turn+','push','turn+','turn+','turn+','push']);
+ ok=S.screen==='home'&&S.curPl===2&&S.curIdx===3&&S.playing&&PL[S.curPl].name!==PL[was].name;log('song from another playlist',ok,`pl=${PL[S.curPl].name} idx=${S.curIdx} acts=${a}`);mark(1,ok&&a===7,a);
+ /* browse leaves music alone */
+ goto('home');const t0=cur(S).title;run(['hold','turn-','push','turn+','turn+','push','turn+','hold','hold','hold']);ok=cur(S).title===t0&&S.screen==='home'&&S.playing;log('browsing and backing out keeps the music',ok,S.screen);
+ /* 3 focus session */
+ goto('home');a=run(['hold','turn+','push','push']);ok=S.screen==='timer'&&S.tm.active&&S.tm.running&&S.tm.total===1500&&S.tm.phase==='focus';log('start 25 min focus',ok,a);mark(2,ok&&a===4,a);
+ /* 4 bluetooth */
+ goto('home');a=run(['hold','turn+','turn+','push','turn+','push']);mock.advance(2);ok=S.bt.conn===1&&!S.btOff&&S.screen==='bluetooth';log('switch Bluetooth device',ok,'conn='+S.bt.conn+' acts='+a);mark(3,ok&&a===5,a);
+ /* 5 timer on record */
+ goto('home-timer');const svg=R(S);ok=/FOCUS 17:42/.test(svg);log('timer visible on record',ok);mark(4,ok,0);
+ /* no stuck: NEXT on every screen changes track only */
+ let bad=0;for(const n of SCREENS){if(n.startsWith('alert')||n==='waiting'||n==='settings-edit')continue;goto(n);const sc=S.screen,i=S.curIdx;mock.press('next');if(S.screen!==sc||(S.mode==='normal'&&S.curIdx!==(i+1)%PL[S.curPl].songs.length))bad++}
+ log('NEXT never changes screen, on all screens',bad===0,'bad='+bad);
+ /* edit flow */
+ goto('settings');S.c.settings=0;run(['turn+','turn+','push']);log('Settings > Timer opens',S.screen==='tset');
+ run(['push','turn+','turn+','push']);log('edit focus length saves',S.cfg.focus===27,S.cfg.focus);
+ run(['push','turn+','hold']);log('hold cancels edit',S.cfg.focus===27&&!S.edit,S.cfg.focus);
+ run(['hold']);log('hold leaves Timer settings to Settings',S.screen==='settings');
+ /* pomodoro full cycle */
+ goto('timer-idle');SPEED=60;press('push');let seen=[];
+ for(let i=0;i<4000&&!(S.tm.done===0&&S.tm.ready&&seen.includes('longdone'));i++){mock.advance(1);
+  if(S.alert){const t=S.alert.type;const key=t+':'+S.tm.phase+':'+S.tm.done;if(!seen.includes(key))seen.push(key);
+   if(t==='breakDone'&&S.tm.ready&&S.tm.done===0&&!seen.includes('longdone'))seen.push('longdone');
+   press('push');}}
+ log('four focus, three short breaks, one long break, then waits',seen.includes('focusDone:long:4')&&seen.includes('focusDone:short:1')&&seen.includes('longdone'),seen.join(' '));
+ SPEED=1;
+ /* alert without speaker */
+ goto('home');S.btOff=true;S.tm.active=true;S.tm.running=true;S.tm.rem=0.05;mock.advance(1);log('no speaker: alert says so',S.alert&&/no speaker/.test(S.audio)&&/no speaker/.test(R(S)));
+ /* skip + end */
+ goto('timer-focus');run(['turn+','push']);log('skip phase goes to break',S.tm.phase==='short'&&S.tm.done===3,S.tm.phase+S.tm.done);
+ goto('timer-focus');run(['turn+','turn+','push']);const c1=S.tm.active;run(['push']);log('end needs two pushes',c1&&!S.tm.active);
+ /* real key events incl hold */
+ goto('home');const kd=k=>document.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true})),ku=k=>document.dispatchEvent(new KeyboardEvent('keyup',{key:k,bubbles:true}));
+ window.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}));await sleep(750);window.dispatchEvent(new KeyboardEvent('keyup',{key:'Enter'}));
+ log('real Enter hold opens ring',S.screen==='ring');
+ window.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));log('real ArrowRight moves highlight',S.ringIdx===1);
+ window.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}));window.dispatchEvent(new KeyboardEvent('keyup',{key:'Enter'}));log('real Enter push opens timer',S.screen==='timer');
+ const ti=S.curIdx;window.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp'}));window.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',repeat:true}));log('Up = NEXT, repeat ignored',S.curIdx===ti+1&&S.screen==='timer');
+ /* all screens render and fit */
+ let rendered=0;for(const n of SCREENS){goto(n);if(R(S).length>200)rendered++}log('every named screen renders',rendered===SCREENS.length,rendered+'/'+SCREENS.length);
+ res.push('');res.push(res.filter(r=>r.startsWith('FAIL')).length?'SOME FAILED':'ALL PASSED');out.textContent=res.join('\n');window.__selftest=res;document.title='SELFTEST DONE';goto('home')}
+
+/* ===================== boot ===================== */
+buildTables();buildFlow();buildFrames();fitCase();
+const qp=new URLSearchParams(location.search);
+if(qp.get('goto'))goto(qp.get('goto'));
+if(qp.get('speed60')){SPEED=60;document.getElementById('spd').checked=true}
+drawLive();loop();spin();
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{buildFrames();drawLive()});
+if(qp.get('selftest'))setTimeout(selftest,400);
+</script>
+<script>/* give the keys back to the device after a checkbox, menu or button is used */
+for(const t of ['change','click'])document.addEventListener(t,e=>{if((t==='change'||!/^(SELECT|OPTION)$/.test(e.target.tagName))&&document.activeElement&&document.activeElement!==document.body)document.activeElement.blur()});</script>
+</body>
+</html>

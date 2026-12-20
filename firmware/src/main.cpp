@@ -14,33 +14,30 @@
  *   Core 1: input_task   — Buttons/encoder or touch polling (prio 2)
  *   Core 1: ui_task      — LVGL display refresh (~60fps, prio 1)
  *
- * PCB v3 controls (no Play button — the encoder push does that job):
- *   Now Playing: push encoder = play/pause, turn = volume,
- *                Next/Prev = next/previous track,
- *                hold Next = cycle play mode, hold encoder = song list
- *   Menus:       turn = move focus, push encoder = select,
- *                Next/Prev = next/previous screen,
- *                hold encoder = back (on the song list: to Now Playing)
- *   The serial console ("help") works alongside them.
+ * Controls, the same rule on every screen (details: ui/ring_nav.h):
+ *   turn      moves   — volume on the record, highlight or value elsewhere
+ *   push      does    — play/pause on the record, choose/save elsewhere
+ *   hold      back one level; on the record it opens the ring
+ *   Next/Prev change the track, nothing else
  *
- * ESP32-CAM touch controls (no GPIOs left for buttons):
- *   Now Playing: tap = play/pause, tap top bar = cycle play mode,
- *                swipe left/right = next/previous track,
- *                drag up/down = volume, long press = song list
- *   Menus:       tap an item = select, drag = scroll,
- *                swipe left/right = next/previous screen,
- *                long press = back (on the song list: to Now Playing)
- *   esp32cam-debug build: touch off, serial console instead ("help").
+ * PCB v3: encoder (turn, push, hold 0.65s) and the Next/Prev buttons. The
+ * serial console ("help") works alongside them.
+ * ESP32-CAM touch: drag up/down = turn, tap = push, long press = hold, swipe
+ * left/right = Next/Prev. esp32cam-debug build: touch off, console instead.
+ *
+ * The input task only queues events. The UI task takes them out, so menus and
+ * the timer are touched by one task only (display/ui_manager.h).
  */
 
 #include <Arduino.h>
 #include <esp_heap_caps.h>  // heap_caps_get_largest_free_block (PSRAM report)
-#include <lvgl.h>   // LV_KEY_* codes for UI::sendKey
 #include "config.h"
 #include "display/display_manager.h"
 #include "display/ui_manager.h"
 #include "input/input_manager.h"
+#include "settings/app_settings.h"
 #include "storage/sd_manager.h"
+#include "storage/library.h"
 #include "audio/audio_manager.h"
 #include "bluetooth/bt_manager.h"
 #include "debug/debug_console.h"
@@ -50,10 +47,6 @@
 static TaskHandle_t audioTaskHandle = nullptr;
 static TaskHandle_t uiTaskHandle = nullptr;
 static TaskHandle_t inputTaskHandle = nullptr;
-
-// ── Song library (shared state) ─────────────────────────────
-static SongList songs;
-static std::vector<PlaylistInfo> playlists;   // "All Songs" + one per top-level SD folder
 
 // ═══════════════════════════════════════════════════════════
 // AUDIO TASK (Core 1) — MP3 decode + output feed
@@ -82,40 +75,14 @@ static void mountStorageAtBoot() {
     Serial.printf("[Storage] Mounting SD (free=%u largest=%u)\n",
                   ESP.getFreeHeap(), ESP.getMaxAllocHeap());
     if (Storage::init()) {
-        playlists = Storage::scanPlaylists("/");
-        songs = Storage::scanMusic("/");
-        // All take a pointer to the single app-lifetime vectors — no copies
-        AudioMgr::setPlaylist(&songs);
-        UI::setPlaylists(&playlists);
-        UI::setSongList(&songs);
-        Serial.printf("[Storage] %d songs, %d playlist(s) loaded (free=%u largest=%u)\n",
-                      songs.size(), playlists.size(), ESP.getFreeHeap(), ESP.getMaxAllocHeap());
+        uint32_t t0 = millis();
+        Library::build();       // the only scan: playlists are filtered from it
+        AudioMgr::setPlaylist(&Library::songs(0));
+        Serial.printf("[Storage] Library ready in %u ms (free=%u largest=%u)\n",
+                      (unsigned)(millis() - t0), ESP.getFreeHeap(), ESP.getMaxAllocHeap());
     } else {
         Serial.println("[Storage] SD mount FAILED");
     }
-}
-
-// Applies a playlist switch requested from the Playlists screen. Rescanning
-// SD + repointing AudioMgr/UI at a new song set is too heavy for an LVGL
-// event callback, so this runs from the UI task (see UI::pollPlaylistSelect).
-static void maybeSwitchPlaylist() {
-    int idx = UI::pollPlaylistSelect();
-    if (idx < 0 || idx >= (int)playlists.size()) return;
-
-    const PlaylistInfo &pl = playlists[idx];
-    Serial.printf("[Storage] Switching to playlist '%s' (%s)\n", pl.name.c_str(), pl.path.c_str());
-
-    // Stop playback before the swap: setPlaylist() alone resets currentIdx
-    // but doesn't close the open file, and `songs` is reassigned in place
-    // (same vector, new contents) — a still-playing index from the old
-    // playlist would otherwise point at an unrelated song in the new one.
-    AudioMgr::stop();
-    songs = Storage::scanMusic(pl.path.c_str());
-    AudioMgr::setPlaylist(&songs);
-    UI::setSongList(&songs);
-    UI::showScreen(Screen::SONG_LIST);
-    Serial.printf("[Storage] %d songs loaded from '%s' (free=%u largest=%u)\n",
-                  songs.size(), pl.name.c_str(), ESP.getFreeHeap(), ESP.getMaxAllocHeap());
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -124,40 +91,17 @@ static void maybeSwitchPlaylist() {
 void uiTask(void *param) {
     Serial.println("[Task] UI task started on Core 1");
 
-    bool lastBtConnected = false;
     uint32_t lastBtPoll = 0;
 
     for (;;) {
-        maybeSwitchPlaylist();   // applies a pending Playlists-screen selection, if any
-
-        // Update now-playing info
-        const SongInfo *current = AudioMgr::currentSong();
-        UI::setNowPlaying(current, AudioMgr::isPlaying());
-        UI::setProgress(AudioMgr::positionSec(), AudioMgr::durationSec());
-        UI::setVolume(AudioMgr::getVolume(), MAX_VOLUME);
-        UI::setPlayModeIndicator(AudioMgr::getPlayMode());
-
-        // Bluetooth state → UI (poll a few times a second, not every frame)
         uint32_t now = millis();
         if (now - lastBtPoll > 250) {
             lastBtPoll = now;
             BtMgr::maintain();
-
-            if (BtMgr::scanListChanged()) {
-                UI::setBtDevices(BtMgr::scanResults());
-            }
-
-            bool conn = BtMgr::isConnected();
-            if (conn != lastBtConnected) {
-                lastBtConnected = conn;
-                UI::setBtStatus(conn ? ("Connected: " + BtMgr::connectedName())
-                                     : (BtMgr::isStarted() ? "Searching..." : "Off"));
-            }
         }
 
-        // Spin vinyl + LVGL timers
-        UI::update();
-        Display::update();
+        UI::update();       // inputs, timer, what changed on screen
+        Display::update();  // LVGL draws it
 
         vTaskDelay(pdMS_TO_TICKS(UI_REFRESH_MS));
     }
@@ -166,21 +110,6 @@ void uiTask(void *param) {
 // ═══════════════════════════════════════════════════════════
 // INPUT TASK (Core 1) — Buttons/encoder, touch, debug console → events
 // ═══════════════════════════════════════════════════════════
-static void handleMenuScreenCycle(bool forward) {
-    // Menu screen order: SONG_LIST → PLAYLISTS → SETTINGS → BLUETOOTH → NOW_PLAYING
-    static const Screen order[] = {
-        Screen::SONG_LIST, Screen::PLAYLISTS, Screen::SETTINGS, Screen::BLUETOOTH, Screen::NOW_PLAYING
-    };
-    const int n = sizeof(order) / sizeof(order[0]);
-    Screen cur = UI::activeScreen();
-    int idx = 0;
-    for (int i = 0; i < n; i++) {
-        if (order[i] == cur) { idx = i; break; }
-    }
-    idx = (idx + (forward ? 1 : n - 1)) % n;
-    UI::showScreen(order[idx]);
-}
-
 void inputTask(void *param) {
     Serial.println("[Task] Input task started on Core 1");
 
@@ -189,100 +118,6 @@ void inputTask(void *param) {
 #if !TOUCH_ENABLED
         DebugConsole::poll();   // GPIO 1/3 are the UART here, not the touch bus
 #endif
-
-        while (Input::hasEvent()) {
-            InputEvent evt = Input::getEvent();
-            Screen screen = UI::activeScreen();
-            bool onNowPlaying = (screen == Screen::NOW_PLAYING);
-
-            // Touch-only events. In menus, taps and vertical drags belong to
-            // LVGL (item clicks, list scrolling) — nothing to do here.
-            if (evt == InputEvent::TOUCH_TAP || evt == InputEvent::DRAG_UP ||
-                evt == InputEvent::DRAG_DOWN || evt == InputEvent::TOUCH_TAP_TOP) {
-                if (!onNowPlaying) continue;
-                switch (evt) {
-                    case InputEvent::TOUCH_TAP:     evt = InputEvent::BTN_PLAY;   break;
-                    case InputEvent::TOUCH_TAP_TOP: evt = InputEvent::MODE_CYCLE; break;
-                    case InputEvent::DRAG_UP:       evt = InputEvent::ENC_CW;     break;
-                    default:                        evt = InputEvent::ENC_CCW;    break;
-                }
-            }
-
-            // Holding Next only means "play mode" where the mode is shown
-            if (evt == InputEvent::BTN_NEXT_HOLD) {
-                evt = onNowPlaying ? InputEvent::MODE_CYCLE : InputEvent::BTN_NEXT;
-            }
-
-            switch (evt) {
-                case InputEvent::BTN_PLAY:
-                    if (onNowPlaying) {
-                        if (AudioMgr::isPlaying()) {
-                            AudioMgr::pause();
-                        } else if (AudioMgr::currentIndex() >= 0) {
-                            AudioMgr::resume();
-                        } else if (!songs.empty()) {
-                            AudioMgr::play(0);
-                        }
-                    } else {
-                        // Select focused item in menus
-                        UI::sendKey(LV_KEY_ENTER);
-                    }
-                    break;
-
-                case InputEvent::BTN_NEXT:
-                    if (onNowPlaying) {
-                        AudioMgr::next();
-                    } else {
-                        handleMenuScreenCycle(true);
-                    }
-                    break;
-
-                case InputEvent::BTN_PREV:
-                    if (onNowPlaying) {
-                        AudioMgr::prev();
-                    } else {
-                        handleMenuScreenCycle(false);
-                    }
-                    break;
-
-                case InputEvent::ENC_CW:
-                    if (onNowPlaying) {
-                        AudioMgr::setVolume(AudioMgr::getVolume() + 1);
-                    } else {
-                        UI::sendKey(LV_KEY_NEXT);
-                    }
-                    break;
-
-                case InputEvent::ENC_CCW:
-                    if (onNowPlaying) {
-                        AudioMgr::setVolume(AudioMgr::getVolume() - 1);
-                    } else {
-                        UI::sendKey(LV_KEY_PREV);
-                    }
-                    break;
-
-                case InputEvent::ENC_PRESS:
-                    if (screen == Screen::SONG_LIST) {
-                        UI::showScreen(Screen::NOW_PLAYING);
-                    } else {
-                        // Back to song list from Now Playing/Settings/Bluetooth
-                        UI::showScreen(Screen::SONG_LIST);
-                    }
-                    break;
-
-                case InputEvent::MODE_CYCLE:
-                    AudioMgr::cyclePlayMode();
-                    break;
-
-                case InputEvent::TONE_TEST:
-                    AudioMgr::toggleToneTest();
-                    break;
-
-                default:
-                    break;
-            }
-        }
-
         vTaskDelay(pdMS_TO_TICKS(INPUT_POLL_MS));
     }
 }
@@ -344,7 +179,8 @@ void setup() {
     HeapReport::print("before BT/audio");
     BtMgr::init();
     AudioMgr::init();
-    UI::setBtStatus(BtMgr::isStarted() ? "Searching..." : "Off");
+    Settings::load();
+    AudioMgr::setPlayMode((PlayMode)Settings::get().playMode);
     HeapReport::print("after BT/audio");
 
     // 4. Mount SD + scan the library now, still in setup() — songs must be
@@ -357,6 +193,7 @@ void setup() {
 #ifdef PIN_FLASH_LED
     digitalWrite(PIN_FLASH_LED, LOW);   // re-assert after the SDMMC pin setup
 #endif
+    UI::ready();
     HeapReport::print("after storage mount");
 
     // 5. Controls. LAST before the tasks on purpose: with touch it ends Serial

@@ -50,9 +50,8 @@
 // entirely. 10KB is the compromise — underrun telemetry in the data
 // callback measures whether it is enough. Allocated once at boot.
 #define BT_RINGBUF_BYTES    (10 * 1024)
-// Cap on the discovery list — every entry costs a String on the heap and a
-// ~700-byte LVGL button; without a cap a busy radio environment grows it
-// unbounded.
+// Cap on the discovery list — every entry costs a String on the heap; without
+// a cap a busy radio environment grows it unbounded.
 #define MAX_BT_DEVICES      8
 
 // ── Audio Defaults ──────────────────────────────────────────
@@ -60,20 +59,17 @@
 #define MAX_VOLUME          21
 
 // ── Library limit ───────────────────────────────────────────
-// Hard cap on songs per scan (per playlist; "All Songs" counts the whole
-// card). Each LVGL list button is ~700 bytes and each song path ~60-90 bytes,
-// and since 2026-12-16 both live in PSRAM (LVGL's heap is PSRAM, the library
-// is a PSRAM vector + path pool), so the cap no longer costs internal RAM.
-// It was 15 while they were internal. See docs/MEMORY.md "LVGL heap in PSRAM".
+// Hard cap on songs on the whole card: it is scanned once and every playlist
+// is a selection from that scan (storage/library.h). A song costs ~100 bytes
+// of PSRAM, plus the same again for its .art path; lists on screen cost
+// nothing per song. Songs past the cap are not listed anywhere.
 #ifndef MAX_SONGS
-#define MAX_SONGS           100
+#define MAX_SONGS           1000
 #endif
 
 // Playlists = top-level SD folders, plus a synthesized "All Songs" (root)
-// entry. Cheap in RAM (two Strings per entry, no song data), capped mainly
-// so the Playlists screen's LVGL button list stays bounded like Song List
-// and Bluetooth already are.
-#define MAX_PLAYLISTS       8
+// entry. Cheap in RAM (two Strings per entry, no song data).
+#define MAX_PLAYLISTS       32
 
 // ── Album Art ───────────────────────────────────────────────
 // 240×240 RGB565 (112.5KB) — the display's native resolution. Both

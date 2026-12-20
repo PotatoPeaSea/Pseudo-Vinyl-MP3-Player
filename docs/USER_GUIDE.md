@@ -27,8 +27,8 @@ Everything you need to load music, pair your earbuds, and use the player day-to-
 
    For each `song.mp3` with embedded cover art this creates a small `song.art` file next to it. Prefer clicking to typing? Run `prescale_art_gui.py` instead and drop your music folder onto the window.
 
-3. **Copy your music** (the `.mp3` *and* `.art` files together) onto the card. Any folder layout works — the player scans all folders. **Top-level folders become playlists**: put an album or mood in its own folder (e.g. `/Road Trip/song.mp3`) and it shows up as "Road Trip" on the Playlists screen. Loose files at the card's root, and everything nested inside every folder, are always browsable together under "All Songs".
-4. Insert the card **before powering on**. The library (up to 100 songs) and playlist list load automatically at boot — no need to connect a speaker first.
+3. **Copy your music** (the `.mp3` *and* `.art` files together) onto the card. Any folder layout works — the player scans all folders. **Top-level folders become playlists**: put an album or mood in its own folder (e.g. `/Road Trip/song.mp3`) and it shows up as "Road Trip" in the Songs menu. Loose files at the card's root, and everything nested inside every folder, are always browsable together under "All Songs".
+4. Insert the card **before powering on**. The library (up to 1000 songs) and playlist list load automatically at boot — no need to connect a speaker first.
 
 > **Upgrading from an older version?** Art files made before July 2026 may be 240×240 or 120×120 — both work directly with the current firmware, no regeneration needed.
 
@@ -36,63 +36,68 @@ Everything you need to load music, pair your earbuds, and use the player day-to-
 
 ## 3. Controls
 
-A rotary encoder you can push, plus Next and Previous buttons. There is no separate Play button. What they do depends on which screen you're on. (For the ESP32-CAM touch version, see [its controls](ESP32CAM_TOUCH.md#touch-controls).)
+A knob you can turn, push and hold, plus Next and Previous buttons. The same rule holds on every screen:
 
-### On the Now Playing screen
-
-| Control | Action |
+| Control | What it does |
 |---|---|
-| **Encoder — turn** | Volume up / down |
-| **Encoder — push** | Play / pause |
-| **Encoder — hold** (0.65 s) | Back to the Library |
-| **Next / Previous** | Next / previous track |
-| **Next — hold** | Cycle play mode: Normal → Shuffle → Repeat All → Repeat One |
+| **Turn** | Moves: volume on the record, otherwise the highlight or the value |
+| **Push** | Does it: play / pause on the record, otherwise open, choose or save |
+| **Hold** (0.65 s) | Goes back one level. On the record it opens the ring menu |
+| **Next / Previous** | Next / previous track, on every screen. Nothing else |
 
-### In menus (Library, Playlists, Settings, Bluetooth)
+Previous restarts the song if it has played for more than 3 seconds. Turning faster moves faster in lists of more than 30 songs. Looking through songs never stops or changes the music; only pushing on a song does.
 
-| Control | Action |
-|---|---|
-| **Encoder — turn** | Move the highlight up / down the list |
-| **Encoder — push** | Select the highlighted item |
-| **Encoder — hold** | Back to the Library (from the Library: to Now Playing) |
-| **Next / Previous** | Switch between screens |
-
-### Screen order
-
-`Next`/`Previous` cycle through the screens in this order:
-
-```
-Library  →  Playlists  →  Settings  →  Bluetooth  →  Now Playing  →  (back to Library)
-```
+For the ESP32-CAM touch version, see [its controls](ESP32CAM_TOUCH.md#touch-controls).
 
 ---
 
 ## 4. The Screens
 
-### 🎵 Library (start screen)
-A scrollable list of MP3s (up to 15), sorted alphabetically. This is "All Songs" — the currently active playlist, which defaults to everything on the card. Songs with album art show a picture icon. Turn the encoder to browse, push it to start a song — you'll jump to Now Playing.
+```
+Record ──hold──> Ring ──push──> Songs (playlists) ──push──> songs in it ──push──> plays, back to the record
+                             ├> Timer
+                             ├> Bluetooth
+                             ├> Settings ──push──> Timer settings
+                             └  Play mode (push changes it in place)
+```
 
-### 🗂 Playlists
-One entry per top-level folder on the SD card, plus "All Songs" at the top (always available, even with no folders). Selecting a playlist rescans that folder and swaps it into the Library screen — the currently playing song stops if it belonged to a different playlist.
+### The record (start screen)
+Your album art spins like a record while sound is going out. The gold ring at the edge is the position in the song. Title and artist are near the bottom, with the time below them. A play mode other than Normal shows as a small icon at the top. If the timer runs, a second ring and a label show the time left. Turning the knob shows the volume for a moment.
 
-### 💿 Now Playing
-The signature screen: your album art spins like a record at the center, with a gold progress ring around the display edge. The song title scrolls below. The play mode and a small Bluetooth icon (when connected) are at the top. Turning the volume knob shows a volume bar on the right edge for a moment. The record only spins while sound is going out; until then it says "Waiting for speaker".
+The artist comes from the file name, if it is `Artist - Title.mp3`. Otherwise the folder name is shown.
 
-### ⚙ Settings
-- **Output: Bluetooth** — informational only; Bluetooth is the only output on this board, so there's nothing to select here.
-- **Playlists** — shortcut to the Playlists screen.
-- **Bluetooth Devices** — shortcut to the Bluetooth screen.
+### The ring
+Five items in a circle: **Play mode**, **Timer**, **Bluetooth**, **Settings**, **Songs**. Turn to move, push to open. Play mode changes with each push: Normal → Shuffle → Repeat all → Repeat one. From the record, *hold, push* turns shuffle on.
 
-### 🔵 Bluetooth
-Shows connection status and a live list of discovered audio devices. See the next section.
+### Songs
+First the playlists: "All Songs" plus one for every top-level folder that has music in it. Push one to see its songs, push a song to play it. The gold dot marks what is playing. The music then continues through that playlist.
+
+### Timer
+A focus timer (pomodoro). Turn to set the length of a focus session, push to start. Leaving the screen does not stop it.
+
+- **Focus over:** a chime sounds over the turned-down music, the screen flashes, and the break starts by itself.
+- **Break over:** another chime. The next focus session waits until you push.
+- Any control closes the flashing screen and does nothing else. The exception is a push at "push: start", which starts the focus session.
+- After 4 focus sessions the break is a long one.
+- While the timer runs, turn on the timer screen to choose: pause, skip phase, end timer, or pause the music.
+
+The music **keeps playing in breaks**. In *Settings → Timer* you can change that to Pause; the music then comes back with the next focus session, unless you paused it yourself. There you can also set the lengths, the chime, and a playlist that starts with the first focus session.
+
+The chime needs a connected speaker. Without one the screen says "no speaker".
+
+### Settings
+**Timer** (see above) and **About**. Push a timer setting to change it, turn, then push to save or hold to cancel.
+
+### Bluetooth
+Your speaker and the devices found nearby. See the next section.
 
 ---
 
 ## 5. Pairing Bluetooth Earbuds
 
 1. Put your earbuds/speaker in **pairing mode**.
-2. Go to the **Bluetooth** screen. The player scans continuously — nearby devices appear in the list within a few seconds ("Searching…" shows while the list is empty).
-3. Turn the encoder to highlight your device and push it to select it. The status line shows "Connecting…", then "Connected".
+2. Hold the knob, turn to **Bluetooth** and push. (While the record says "Waiting for speaker", a push goes straight there.) The player scans continuously — nearby devices appear in the list within a few seconds.
+3. Turn the knob to your device and push. Below its name it says "Connecting…", then "Connected".
 4. Play a song. Audio now streams to your earbuds.
 
 **Auto-reconnect:** the player remembers your device and reconnects to it automatically on every boot and after a dropout — you only pair once. The speaker only needs to be switched on, not in pairing mode. It can take 10–20 seconds for sound to start. To switch to different earbuds, just pick another device from the Bluetooth list.
@@ -104,10 +109,11 @@ Shows connection status and a live list of discovered audio devices. See the nex
 ## 6. Tips & Limitations
 
 - **Other sample rates are converted.** The Bluetooth link runs at a fixed 44.1 kHz; files at 48 kHz or other rates are converted while playing, so they play at the right speed.
-- **Song length shows "0:00" for the first second or two of a track**, then settles on a number and stays there. It's estimated from how much of the compressed file has been read so far (not read from the file's tags), computed once early in the track and held fixed afterward rather than continuously refined.
-- **Volume is remembered**, as is your paired device.
+- **Song length shows "-:--" for the first second or two of a track**, then settles on a number and stays there. It's estimated from how much of the compressed file has been read so far (not read from the file's tags), computed once early in the track and held fixed afterward rather than continuously refined.
+- **Volume, play mode and timer settings are remembered**, as is your paired device.
 - **Album art without the tool:** songs without an `.art` file show a gold record label instead — everything else works normally.
-- **Library is capped at 100 songs at a time** (per playlist, and for "All Songs") — with more music than that, put it in folders and switch between them on the Playlists screen.
+- **The library is capped at 1000 songs** for the whole card and 31 folders. Songs past that are not listed.
+- **Titles in Chinese, Japanese or Korean** show as boxes: the fonts only cover Latin, Greek and Cyrillic letters.
 
 ---
 
@@ -123,14 +129,14 @@ Shows connection status and a live list of discovered audio devices. See the nex
 
 | Symptom | Likely cause / fix |
 |---|---|
-| **"No SD card!" on boot / empty Library** | Card not FAT32, not inserted fully, or inserted after boot. Power-cycle with the card in. |
+| **"no songs on the card" / empty song list** | Card not FAT32, not inserted fully, or inserted after boot. Power-cycle with the card in. |
 | **Board won't boot at all with SD module wired** | If your SD module has a pull-up wired to GPIO 12, it must not be connected there. See the wiring notes in the [README](../README.md#wiring) (`firmware/src/board/` is the authoritative pin source). |
 | **My earbuds never appear in the list** | Make sure they're in *pairing* mode (not just on), and close to the player. Some devices only advertise for ~60s — re-enter pairing mode. |
-| **Connected, but no sound** | Check a song is actually playing (Now Playing shows the spinning record) and volume isn't at 0. |
+| **Connected, but no sound** | Check a song is actually playing (the record spins) and volume isn't at 0. |
 | **Music sounds too fast/slow** | The player converts other sample rates itself, so check the `[Audio] Format` line in the serial log and try re-encoding the file. |
 | **Songs play but art shows a plain gold label** | No `.art` file next to the MP3, or the art file is larger than 240×240 / corrupt. Re-run the pre-scaler tool (`--force` to regenerate); check the serial log for the exact reason. |
 | **Playback "frozen" ("Waiting for speaker")** | No Bluetooth sink connected — playback holds until your earbuds connect. |
 | **Wrong/garbled colors on screen** | SPI wiring issue on the display (check MOSI/SCLK/DC against `firmware/src/board/`), or drop `SPI_FREQUENCY` from 40MHz to 27MHz — both display and SD are GPIO-matrix routed on this board, which makes 40MHz more marginal than an IOMUX-native pin would be. |
-| **Volume knob scrolls instead of changing volume** | You're on a menu screen — volume control is on Now Playing only. |
+| **Volume knob scrolls instead of changing volume** | You're in a menu — hold until you are back on the record. |
 
 Still stuck? Connect USB and open a serial monitor at **115200 baud** — the firmware logs every boot step (`[SD]`, `[BT]`, `[Audio]`, `[UI]`) and most failures are named explicitly there.

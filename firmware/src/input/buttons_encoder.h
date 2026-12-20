@@ -7,13 +7,11 @@
  * apart by how long it's held:
  *
  *   encoder turn        → ENC_CW / ENC_CCW, one per click
- *   encoder short push  → BTN_PLAY       (fires on release)
- *   encoder long push   → ENC_PRESS      (fires at LONG_PRESS_MS, still held)
- *   Next short press    → BTN_NEXT       (fires on release)
- *   Next long press     → BTN_NEXT_HOLD
- *   Prev press          → BTN_PREV       (fires on press)
+ *   encoder short push  → ENC_PUSH       (fires on release)
+ *   encoder long push   → ENC_HOLD       (fires at LONG_PRESS_MS, still held)
+ *   Next / Prev press   → BTN_NEXT / BTN_PREV (fires on press, no long press)
  *
- * main.cpp maps these to player actions per screen. Events go into the
+ * ui/ring_nav.cpp decides what they do on each screen. Events go into the
  * queue through Input::inject().
  */
 namespace Controls {

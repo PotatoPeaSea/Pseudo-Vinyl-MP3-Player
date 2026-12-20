@@ -127,40 +127,39 @@ static int livePool = 0;
 
 // ── Recursive MP3 scanner ───────────────────────────────────
 
-static void scanDir(File dir, SongList &songs, PathPool &pool) {
-    while (true) {
-        if (songs.size() >= MAX_SONGS) break;   // library cap
+// Reads directory entries only (getNextFileName). Opening every file and then
+// asking for its .art walks the whole directory again for each song, which
+// takes minutes with hundreds of songs in one folder.
+static void scanDir(File dir, SongList &songs, SongList &arts, PathPool &pool) {
+    while (songs.size() < MAX_SONGS) {          // library cap
+        bool isDir = false;
+        String path = dir.getNextFileName(&isDir);
+        if (path.length() == 0) break;
 
-        File entry = dir.openNextFile();
-        if (!entry) break;
-
-        if (entry.isDirectory()) {
-            scanDir(entry, songs, pool);
-        } else {
-            const char *name = entry.name();
-            size_t n = strlen(name);
-            // Check for .mp3 extension (case-insensitive)
-            if (n > 4 && strcasecmp(name + n - 4, ".mp3") == 0) {
-                const char *path = pool.add(entry.path());
-                if (!path) {
-                    Serial.println("[SD] Path pool allocation failed, library truncated");
-                    entry.close();
-                    break;
-                }
-                SongInfo info;
-                info.filepath = path;
-
-                // Check for .art file
-                String artPath(path);
-                artPath.remove(artPath.length() - 4);
-                artPath += ".art";
-                info.hasArt = SD_CARD.exists(artPath);
-
-                songs.push_back(info);
-            }
+        if (isDir) {
+            File sub = SD_CARD.open(path);
+            if (sub) scanDir(sub, songs, arts, pool);
+            continue;
         }
-        entry.close();
+        size_t n = path.length();
+        const char *ext = n > 4 ? path.c_str() + n - 4 : "";
+        bool mp3 = strcasecmp(ext, ".mp3") == 0;
+        if (!mp3 && strcasecmp(ext, ".art") != 0) continue;
+
+        const char *kept = pool.add(path.c_str());
+        if (!kept) {
+            Serial.println("[SD] Path pool allocation failed, library truncated");
+            break;
+        }
+        (mp3 ? songs : arts).push_back(SongInfo{kept, false});
     }
+}
+
+// Order by path without the 4-letter extension, as FAT compares names
+static bool stemLess(const SongInfo &a, const SongInfo &b) {
+    size_t la = strlen(a.filepath) - 4, lb = strlen(b.filepath) - 4;
+    int c = strncasecmp(a.filepath, b.filepath, la < lb ? la : lb);
+    return c != 0 ? c < 0 : la < lb;
 }
 
 // Title = basename without ".mp3": pointer into the path, plus length.
@@ -190,8 +189,11 @@ SongList Storage::scanMusic(const char *rootPath) {
         return songs;
     }
 
-    scanDir(root, songs, pool);
+    SongList arts;
+    scanDir(root, songs, arts, pool);
     root.close();
+    std::sort(arts.begin(), arts.end(), stemLess);
+    for (SongInfo &s : songs) s.hasArt = std::binary_search(arts.begin(), arts.end(), s, stemLess);
 
 #if SYNTH_SONGS > 0
     // Debug builds only (-DSYNTH_SONGS=N): pad the library with fake entries
@@ -321,7 +323,11 @@ uint8_t* Storage::loadArtFile(const String &mp3Path, size_t &outSize) {
     uint8_t *buf = (uint8_t *)malloc(outSize);
 
     if (buf) {
-        f.read(buf, outSize);
+        // In small reads: each one holds the card, and the decoder needs it
+        // back well within the ~58ms the Bluetooth buffer lasts
+        for (size_t at = 0; at < outSize; at += 4096) {
+            f.read(buf + at, outSize - at < 4096 ? outSize - at : 4096);
+        }
     } else {
         Serial.printf("[SD] malloc(%u) failed loading %s (psram largest=%u)\n",
                       (unsigned)outSize, artPath.c_str(), (unsigned)psramLargest);

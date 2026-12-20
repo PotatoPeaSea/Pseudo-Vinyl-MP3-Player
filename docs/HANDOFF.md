@@ -468,3 +468,41 @@ resume by itself), and listen for stutter over a few songs.
 **Known small issue:** when the first song after boot, or after a song with
 another sample rate, starts, its first moment is still converted at the old
 rate, because the rate is only read after the first decoded chunk.
+
+---
+
+## 9. Ring UI and focus timer (`feature/ring-ui`, 2026-12-19)
+
+Spec: `docs/ui-mocks/a-ring.html`. How it is built: README, "Display & UI".
+
+**Tested on a PC** (`firmware/test/host/run.sh`): timer, navigation, library,
+settings, chime mix (44.1 and 48kHz), and every screen, with the real sources
+against stand-ins for the hardware.
+
+**To check on the player, without a speaker:**
+
+- Controls: one click of the knob is one row; hold (0.65s) feels right; Next
+  and Prev work on every screen.
+- Fast turning in a long list: does it jump too far or too little?
+- Text is readable at arm's length, above all the 12px lines.
+
+**To check with a speaker:**
+
+- Connects and plays as before; then the points in section 8.
+- Browse playlists while a song plays, and skip quickly through several songs
+  with covers: no dropouts.
+- The record turns smoothly while a song plays.
+- Let a focus session and a break end with music playing, with music paused,
+  and with "Music in breaks" on Pause. The chime is loud enough at low and at
+  high volume, the music dips and returns without a click.
+- Switch the speaker off during a phase end: the screen says "no speaker".
+- Stutter over a few songs with the timer screen open.
+
+**Known gaps:**
+
+- No battery level: with no cell fitted, GPIO 36 reads the charger's output.
+  No brightness (backlight is wired on) and no auto-sleep.
+- "First song at the wrong rate" from section 8 is unchanged.
+- `tools/prescale_art/spotify_sync/limits.py` still assumes the old limits
+  (15 songs per playlist, 7 playlists). The firmware now takes 1000 songs and
+  31 folders.

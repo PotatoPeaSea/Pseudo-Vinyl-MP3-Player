@@ -88,7 +88,6 @@
 #define TOUCH_SWIPE_PX      50      // min horizontal travel for a swipe
 #define TOUCH_VOL_STEP_PX   14      // vertical drag per volume step
 #define TOUCH_LONG_MS       650     // hold time for a long press
-#define TOUCH_TOP_ZONE_PX   60      // taps above this y hit the top bar
 
 // ── SD Card (onboard slot, SDMMC peripheral, 1-bit mode) ────
 // On classic ESP32 the SDMMC pins are fixed in the IOMUX and NOT

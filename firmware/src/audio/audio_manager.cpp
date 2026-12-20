@@ -1,6 +1,7 @@
 #include "audio_manager.h"
 #include "../config.h"
 #include "../bluetooth/bt_manager.h"
+#include "chime.h"
 #include <Preferences.h>
 #include "AudioTools.h"
 #include "AudioTools/AudioCodecs/CodecMP3Helix.h"
@@ -9,6 +10,26 @@
 //
 //   SD File → StreamCopy → EncodedAudioStream(helix) → meter →
 //     VolumeStream → BtMgr ring buffer (A2DP)
+
+// Timer chime. Touched by the audio task only, see AudioMgr::chime().
+static Chime chimeMix;
+
+// Last step before the ring buffer. Normally hands the PCM straight on; while
+// the chime sounds it goes through a small buffer to be mixed.
+static size_t sendPcm(const uint8_t *data, size_t len) {
+    if (!chimeMix.engaged()) return BtMgr::writeAudio(data, len);
+    static int16_t block[256];
+    size_t sent = 0;
+    while (sent < len) {
+        size_t n = len - sent < sizeof(block) ? len - sent : sizeof(block);
+        memcpy(block, data + sent, n);
+        chimeMix.mix(block, n / 4);
+        // Dropped on timeout: report it as writeAudio() does, don't wait again
+        if (BtMgr::writeAudio((const uint8_t *)block, n) == 0) break;
+        sent += n;
+    }
+    return sent;
+}
 
 // Forwards PCM into the Bluetooth ring buffer, converted to what A2DP is
 // fixed at here: 44.1kHz stereo. Unconverted, a 48kHz song played 8% slow.
@@ -21,7 +42,7 @@ public:
             int a = abs((int)pcm[i]);
             if (a > peak) peak = a;
         }
-        if (inRate == OUT_RATE && inCh == 2) return BtMgr::writeAudio(data, len);
+        if (inRate == OUT_RATE && inCh == 2) return sendPcm(data, len);
 
         // Linear interpolation; pos is the Q16 position between the previous
         // input frame and this one, carried across calls.
@@ -63,7 +84,7 @@ private:
     int32_t prevL = 0, prevR = 0;
 
     void flushBuf() {
-        if (n) BtMgr::writeAudio((const uint8_t *)buf, n * 2);
+        if (n) sendPcm((const uint8_t *)buf, n * 2);
         n = 0;
     }
 };
@@ -97,8 +118,15 @@ static size_t id3TagSize = 0;
 
 static Preferences audioPrefs;
 
-// Not owned — points at the app-lifetime library in main.cpp (no RAM copy)
+// Not owned — points at one of the Library's lists, which never change after
+// boot (no RAM copy). Set at boot, then only by the audio task.
 static const SongList *playlist = nullptr;
+// What the audio task last opened, for other tasks: one pointer, so they can
+// never pair a list with an index from another one.
+static const SongInfo *volatile nowSong = nullptr;
+static volatile uint32_t trackSerial = 0;       // +1 per opened track
+static volatile bool fileOpen = false;          // curFile belongs to the audio
+static volatile size_t filePos = 0;             // task; these mirror it
 static volatile int currentIdx = -1;
 static volatile bool playing = false;
 
@@ -109,8 +137,14 @@ static volatile bool playing = false;
 // AudioMgr::loop() (audio task) executes it.
 static volatile int pendingPlayIdx = -1;
 static volatile bool pendingStop = false;
+static const SongList *volatile pendingList = nullptr;  // goes with pendingPlayIdx
+static volatile int pendingSkip = 0;                    // next/prev presses, signed
+static volatile bool pendingShuffle = false;            // shuffle order must be rebuilt
+static volatile int pendingChime = -1;                  // Chime::Kind
+static volatile bool chimePauses = false;               // pause once the chime is over
+static portMUX_TYPE cmdMux = portMUX_INITIALIZER_UNLOCKED;  // guards the pending* set
 static volatile bool toneTest = false;   // diagnostic sine replaces playback
-static PlayMode playMode = PlayMode::NORMAL;
+static volatile PlayMode playMode = PlayMode::NORMAL;
 static int volume = DEFAULT_VOLUME;
 
 static audio_tools::AudioInfo lastInfo(44100, 2, 16);
@@ -144,7 +178,7 @@ static int getNextIndex() {
             return currentIdx;
         case PlayMode::SHUFFLE:
             shufflePos++;
-            if (shufflePos >= (int)shuffleOrder.size()) {
+            if (shufflePos >= (int)shuffleOrder.size() || shuffleOrder.size() != playlistSize()) {
                 buildShuffleOrder();
             }
             return shuffleOrder[shufflePos];
@@ -161,8 +195,31 @@ static int getNextIndex() {
 
 static int getPrevIndex() {
     if (playlistSize() == 0) return -1;
+    if (playMode == PlayMode::SHUFFLE && shuffleOrder.size() == playlistSize() &&
+        shufflePos > 0 && shufflePos < (int)shuffleOrder.size()) {
+        return shuffleOrder[--shufflePos];   // back along the order just heard
+    }
     if (currentIdx <= 0) return playlistSize() - 1;
     return currentIdx - 1;
+}
+
+// The Next button always moves on, also where auto-advance would repeat the
+// song (Repeat One) or stop (last song, Normal).
+static int getManualNextIndex() {
+    if (playlistSize() == 0) return -1;
+    if (playMode == PlayMode::SHUFFLE) return getNextIndex();
+    return (currentIdx + 1) % playlistSize();
+}
+
+// After a song was picked by hand: continue the shuffle from that song
+static void alignShuffle(int index) {
+    for (size_t i = 0; i < shuffleOrder.size(); i++) {
+        if (shuffleOrder[i] == index) {
+            std::swap(shuffleOrder[i], shuffleOrder[0]);
+            break;
+        }
+    }
+    shufflePos = 0;
 }
 
 // ── Pipeline helpers ────────────────────────────────────────
@@ -183,6 +240,7 @@ static void applyOutputRouting() {
 
 static void closePipeline() {
     playing = false;
+    fileOpen = false;
     if (curFile) curFile.close();
 }
 
@@ -219,6 +277,9 @@ static void doPlay(int index) {
     closePipeline();
     currentIdx = index;
     const SongInfo &song = (*playlist)[currentIdx];
+    nowSong = &song;
+    filePos = 0;
+    trackSerial = trackSerial + 1;
 
     curFile = Storage::fs().open(song.filepath, FILE_READ);
     if (!curFile) {
@@ -261,6 +322,7 @@ static void doPlay(int index) {
         return;
     }
     copier.begin(decoder, curFile);
+    fileOpen = true;
     playing = true;
     Serial.printf("[Audio] Playing [%d]: %s (free=%u largest=%u)\n",
                   (int)currentIdx, Storage::songTitle(song).c_str(),
@@ -286,6 +348,52 @@ static void toneTick() {
     BtMgr::writeAudio((const uint8_t *)block, sizeof(block));
 }
 
+// Timer chime, once per loop. With no speaker there is nothing to mix into, so
+// it is dropped rather than played late when one connects.
+static void chimeTick() {
+    int kind = pendingChime;
+    if (kind >= 0) {
+        pendingChime = -1;
+        // Follows the volume knob, but never below audible
+        float v = (float)volume / MAX_VOLUME;
+        if (BtMgr::isStreaming()) {
+            chimeMix.start((Chime::Kind)kind, (int)(32767 * (0.03f + 0.27f * v * v)));
+        } else {                        // the speaker went away since chime() said yes
+            if (chimePauses) playing = false;
+            chimePauses = false;
+        }
+    }
+    if (!chimeMix.engaged()) return;
+
+    chimeMix.setFadeOut(chimePauses);
+    bool cut = !BtMgr::isStreaming();
+    if (cut || (!chimeMix.active() && (chimeMix.holding() || !playing))) {
+        if (chimePauses) playing = false;
+        chimePauses = false;
+        chimeMix.stop();
+        return;
+    }
+    if (!playing) {
+        // Music paused: the chime goes out over silence. The ring buffer paces
+        // this loop the same way it paces decoding.
+        static int16_t silence[2 * 256];
+        memset(silence, 0, sizeof(silence));
+        sendPcm((const uint8_t *)silence, sizeof(silence));
+    }
+}
+
+// Next/Prev presses since the last loop
+static void applySkip(int skip) {
+    int idx = -1;
+    if (skip < 0 && AudioMgr::positionSec() > 3 && currentIdx >= 0) {
+        idx = currentIdx;       // well into the song: Prev restarts it first
+        skip++;
+    }
+    for (; skip > 0; skip--) { idx = getManualNextIndex(); currentIdx = idx; }
+    for (; skip < 0; skip++) { idx = getPrevIndex(); currentIdx = idx; }
+    if (idx >= 0) doPlay(idx);
+}
+
 void AudioMgr::loop() {
     // Execute deferred commands from other tasks
     if (pendingStop) {
@@ -293,7 +401,15 @@ void AudioMgr::loop() {
         pendingPlayIdx = -1;
         closePipeline();
         currentIdx = -1;
+        nowSong = nullptr;
         Serial.println("[Audio] Stopped");
+    }
+    if (pendingShuffle) {
+        pendingShuffle = false;
+        if (playMode == PlayMode::SHUFFLE) {
+            buildShuffleOrder();
+            alignShuffle(currentIdx);
+        }
     }
 
     // Diagnostic tone overrides normal playback (after stop handling, so
@@ -303,12 +419,26 @@ void AudioMgr::loop() {
         else vTaskDelay(pdMS_TO_TICKS(50));
         return;
     }
+    portENTER_CRITICAL(&cmdMux);
     int req = pendingPlayIdx;
+    const SongList *list = pendingList;
+    int skip = pendingSkip;
+    pendingPlayIdx = -1;
+    pendingList = nullptr;
+    pendingSkip = 0;
+    portEXIT_CRITICAL(&cmdMux);
     if (req >= 0) {
-        pendingPlayIdx = -1;
+        if (list && list != playlist) {
+            closePipeline();
+            playlist = list;
+            if (playMode == PlayMode::SHUFFLE) buildShuffleOrder();
+        }
+        if (playMode == PlayMode::SHUFFLE) alignShuffle(req);
         doPlay(req);
     }
+    if (skip) applySkip(skip);
 
+    chimeTick();
     if (!playing) return;
 
     // Hold playback until the BT media stream is running, not just connected.
@@ -331,6 +461,7 @@ void AudioMgr::loop() {
     }
 
     size_t copied = copier.copy();
+    filePos = curFile.position();
 
     static uint32_t lastLevelLog = 0;
     if (millis() - lastLevelLog > 5000) {
@@ -348,6 +479,7 @@ void AudioMgr::loop() {
         } else {
             closePipeline();
             currentIdx = -1;
+            nowSong = nullptr;
             Serial.println("[Audio] Playlist finished");
         }
     }
@@ -363,20 +495,48 @@ void AudioMgr::setPlaylist(const SongList *songs) {
     Serial.printf("[Audio] Playlist loaded (%d songs)\n", (int)playlistSize());
 }
 
+// play/next/prev only record the request; the audio task executes it in loop()
 void AudioMgr::play(int index) {
-    if (index < 0 || index >= (int)playlistSize()) return;
-    pendingPlayIdx = index;   // executed by the audio task in loop()
+    playFrom(nullptr, index);
+}
+
+void AudioMgr::playFrom(const SongList *list, int index) {
+    if (index < 0) return;
+    chimePauses = false;
+    portENTER_CRITICAL(&cmdMux);
+    if (list) pendingList = list;
+    pendingPlayIdx = index;
+    pendingSkip = 0;
+    portEXIT_CRITICAL(&cmdMux);
+}
+
+static void requestSkip(int dir) {
+    chimePauses = false;
+    portENTER_CRITICAL(&cmdMux);
+    pendingSkip = pendingSkip + dir;
+    portEXIT_CRITICAL(&cmdMux);
+}
+
+bool AudioMgr::chime(int kind, bool thenPause) {
+    if (!BtMgr::isStreaming() || toneTest) return false;
+    chimePauses = thenPause && playing;
+    pendingChime = kind;
+    return true;
 }
 
 void AudioMgr::pause() {
+    chimePauses = false;
     playing = false;
     Serial.println("[Audio] Paused");
 }
 
 void AudioMgr::resume() {
-    if (curFile) {
+    chimePauses = false;
+    if (fileOpen) {
         playing = true;
         Serial.println("[Audio] Resumed");
+    } else if (currentIdx >= 0) {
+        play(currentIdx);       // it never opened, or was closed: try again
     }
 }
 
@@ -396,24 +556,20 @@ void AudioMgr::toggleToneTest() {
 }
 
 void AudioMgr::next() {
-    int n = getNextIndex();
-    if (n >= 0) play(n);
+    requestSkip(1);
 }
 
 void AudioMgr::prev() {
-    // If more than 3 seconds in, restart current song
-    if (positionSec() > 3) {
-        play(currentIdx);
-    } else {
-        int p = getPrevIndex();
-        if (p >= 0) play(p);
-    }
+    requestSkip(-1);
 }
 
 void AudioMgr::setVolume(int vol) {
     volume = constrain(vol, 0, MAX_VOLUME);
-    audioPrefs.putUChar("volume", volume);
     applyVolume();
+}
+
+void AudioMgr::saveVolume() {
+    if (audioPrefs.getUChar("volume", DEFAULT_VOLUME) != volume) audioPrefs.putUChar("volume", volume);
 }
 
 int AudioMgr::getVolume() {
@@ -422,7 +578,7 @@ int AudioMgr::getVolume() {
 
 void AudioMgr::setPlayMode(PlayMode mode) {
     playMode = mode;
-    if (mode == PlayMode::SHUFFLE) buildShuffleOrder();
+    pendingShuffle = true;      // the order belongs to the audio task
     Serial.printf("[Audio] Play mode: %d\n", (int)mode);
 }
 
@@ -444,10 +600,11 @@ int AudioMgr::currentIndex() {
 }
 
 const SongInfo* AudioMgr::currentSong() {
-    if (currentIdx >= 0 && currentIdx < (int)playlistSize()) {
-        return &(*playlist)[currentIdx];
-    }
-    return nullptr;
+    return nowSong;
+}
+
+const SongList* AudioMgr::currentList() {
+    return playlist;
 }
 
 uint32_t AudioMgr::positionSec() {
@@ -482,16 +639,16 @@ uint32_t AudioMgr::positionSec() {
 // cause of a wrong (not just unstable) duration, found after fixing the
 // update-cadence bug still left the number wrong (docs/HANDOFF.md item 3).
 uint32_t AudioMgr::durationSec() {
-    static int lastIdx = -2;
+    static uint32_t lastSerial = 0;
     static uint32_t lastEstimate = 0;
     static uint32_t lastSampleMs = 0;
 
-    if (!curFile || curFileSize == 0) {
-        lastIdx = -2;   // force a fresh reset whenever a track next starts
+    if (!fileOpen || curFileSize == 0) {
+        lastSerial = 0;   // force a fresh reset whenever a track next starts
         return 0;
     }
-    if (currentIdx != lastIdx) {
-        lastIdx = currentIdx;
+    if (trackSerial != lastSerial) {
+        lastSerial = trackSerial;
         lastEstimate = 0;
         lastSampleMs = 0;   // new track — resample immediately
     }
@@ -501,7 +658,7 @@ uint32_t AudioMgr::durationSec() {
         return lastEstimate;   // too soon — hold the last sample
     }
 
-    size_t consumed = curFile.position();
+    size_t consumed = filePos;
     uint32_t posSec = positionSec();
     if (consumed <= id3TagSize) return lastEstimate;   // still inside the tag — no real audio consumed yet
     size_t audioConsumed = consumed - id3TagSize;

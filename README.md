@@ -17,12 +17,13 @@ A portable, battery-powered MP3 player built on the **ESP32-WROVER N4R8** that s
 
 - **Bluetooth Audio** — Streams to wireless earbuds/speakers via A2DP, with on-device scanning, pairing, and auto-reconnect. Bluetooth is the only output — there is no wired jack.
 - **Circular Display** — 1.28" GC9A01 240×240 IPS round screen
-- **Vinyl Spin Animation** — Album art spins like a vinyl record during playback at a true 60fps, with a progress ring around the display edge and a drop-shadowed title for legibility over any art color
-- **Physical Controls** — rotary encoder (volume/scroll, push = play/pause and select) + Next and Previous buttons
-- **Shuffle & Repeat** — Normal / Shuffle / Repeat All / Repeat One, cycled by holding Next
+- **Vinyl Spin Animation** — Album art spins like a vinyl record during playback at a true 60fps, with a progress ring around the display edge
+- **Physical Controls** — a knob (turn = move, push = do, hold = back) + Next and Previous buttons that always change the track
+- **Shuffle & Repeat** — Normal / Shuffle / Repeat All / Repeat One, in the ring menu
+- **Focus Timer** — pomodoro sessions with breaks and a chime mixed over the music
 - **SD Card Storage** — Recursively scans a FAT32 SD card for MP3s; the library and playlist list load automatically at boot, before any speaker connects
 - **Folder Playlists** — Top-level SD card folders are selectable playlists, alongside an always-available "All Songs" library
-- **Persistent Settings** — Volume and paired Bluetooth device survive power cycles (NVS)
+- **Persistent Settings** — Volume, play mode, timer settings and paired Bluetooth device survive power cycles (NVS)
 - **Battery Powered** — LiPo battery with TP4056 USB-C charging
 
 ## Documentation
@@ -106,14 +107,22 @@ Wiring rules worth knowing (all enforced by this pin map):
 
 ```
 firmware/src/
-├── main.cpp                  # Boot sequence + FreeRTOS tasks + input routing
+├── main.cpp                  # Boot sequence + FreeRTOS tasks
 ├── config.h                  # Shared buffer sizes and tunables; includes the board header
 ├── board/                    # Pins and features per board (PCB v3, ESP32-CAM)
 ├── audio/audio_manager.*     # MP3 decode (helix), playlist, output routing
+├── audio/chime.*             # Timer chime mixed into the PCM, ducking (no Arduino)
 ├── bluetooth/bt_manager.*    # A2DP source, discovery, PCM ring buffer, NVS
 ├── display/display_manager.* # TFT_eSPI + LVGL glue, draw buffers
-├── display/ui_manager.*      # All LVGL screens, virtual keypad, album art
+├── display/ui_manager.*      # Connects the UI to the player: inputs, art, settings
+├── ui/ring_nav.*             # What each control does on each screen (no Arduino/LVGL)
+├── ui/ring_view.*            # Draws the screens
+├── ui/scene.*, gfx.*         # List of shapes, partial redraw, pixel drawing
+├── ui/icons.*, fonts/        # Icons; Fraunces, DM Mono, Noto Sans (OFL, licences alongside)
+├── timer/pomodoro.*          # Focus timer (no Arduino/LVGL)
+├── settings/app_settings.*   # Timer settings and play mode in NVS
 ├── input/                    # Event queue; buttons + encoder ISR (v3), touch gestures (ESP32-CAM)
+├── storage/library.*         # The one scan of the card, split into playlists
 └── storage/sd_manager.*      # SD mount, recursive MP3 scan, playlist folders, .art loading
 ```
 
@@ -128,18 +137,19 @@ graph LR
     end
     subgraph Core 1
         AUDIO["audio task (prio 3)<br/>SD read → helix MP3 decode<br/>→ volume → BT ring buffer"]
-        INPUT["input task (prio 2)<br/>5ms poll, debounce,<br/>event routing"]
-        UI["ui task (prio 1)<br/>LVGL refresh @ true 60Hz<br/>vinyl spin, BT status sync"]
+        INPUT["input task (prio 2)<br/>5ms poll, debounce,<br/>events into a queue"]
+        UI["ui task (prio 1)<br/>LVGL refresh @ true 60Hz<br/>navigation, timer, BT status"]
     end
     AUDIO -- "PCM ring buffer (10KB)" --> BT
-    INPUT -- "LVGL keys / AudioMgr calls" --> UI
+    INPUT -- "event queue" --> UI
+    UI -- "play / skip / chime requests" --> AUDIO
 ```
 
 Core 0 is Bluetooth-only by design: SD/decode flash-cache pressure sharing a core with the BT stack was a measured source of L2CAP congestion (audio stutter), so all three of this project's own tasks — audio, input, UI — run on core 1, with audio at the highest priority of the three (dropped frames beat dropped audio).
 
 - **Audio task (core 1, prio 3)** runs the decode loop: one `StreamCopy` step per iteration reads MP3 bytes from SD, decodes via helix, applies volume, and writes PCM into the ring buffer that feeds Bluetooth. Decode preempts LVGL rendering, which shares the core at a lower priority.
-- **UI task (core 1, prio 1)** drives LVGL: syncs now-playing state, spins the vinyl, and polls Bluetooth state a few times per second (not every frame).
-- **Input task (core 1, prio 2)** polls the buttons every 5ms with 20ms debounce, collects encoder clicks from its interrupt, and routes events based on the active screen.
+- **UI task (core 1, prio 1)** takes the input events, runs the navigation and the timer, draws, and polls Bluetooth state a few times per second (not every frame).
+- **Input task (core 1, prio 2)** polls the buttons every 5ms with 20ms debounce, collects encoder clicks from its interrupt, and only queues events.
 
 ### Audio pipeline
 
@@ -175,10 +185,11 @@ Key decisions:
 - **TFT_eSPI** drives the GC9A01 at 40MHz (GPIO-matrix routed, see the wiring notes above); **LVGL 8** renders into a single 240×80 draw buffer (38.4KB) in internal DMA-capable RAM. Single-buffered on purpose: the flush callback is a blocking SPI write with no DMA handoff, so a second buffer would cost RAM with nothing to render into concurrently — the available headroom went into one bigger buffer (fewer flush strips per frame) instead.
 - `LV_DISP_DEF_REFR_PERIOD` is pinned to 16ms to match the UI task's own refresh cadence — left unset, LVGL's internal default (30ms/~33fps) silently drops half the vinyl-spin animation's angle steps even though the app-level state updates at 60Hz.
 - `LV_COLOR_16_SWAP=1` produces SPI byte order directly, so the flush callback pushes pixels without a per-frame swap.
-- **Lazy screen lifecycle:** only the currently active screen's LVGL widget tree exists at any time — screens are built on show and deleted on switch, deferred to the UI task so a callback never deletes the screen it's running inside. Slower screen changes, near-zero idle footprint.
-- **Navigation without a touchscreen:** a virtual LVGL *keypad* input device. The input task translates encoder turns into `LV_KEY_NEXT/PREV` (focus movement) and the encoder push into `LV_KEY_ENTER` (select) whenever a menu screen is active. Each screen has its own LVGL focus group.
-- **Album art** is a pre-scaled raw RGB565 file (`.art`), loaded once per track change and freed when leaving Now Playing, displayed inside a circle-clipped holder with the title given a duplicate-label drop shadow for legibility over unpredictable art colors. See the art tool below.
-- Five screens: Library, Playlists, Settings, Bluetooth, Now Playing — cycled with Next/Previous.
+- **One object, no widgets.** The UI is a single LVGL object. Every tick `RingView` lists the shapes of the current screen (`ui/scene.*`), the list is compared with the one before, and only the parts that differ are redrawn. Changing screens allocates nothing and shows no blank frame, and a list of 1000 songs costs the same as one of three.
+- **Navigation** is a small state machine without hardware or LVGL code (`ui/ring_nav.*`). Turn moves, push does, hold goes back, Next/Prev change the track. Spec: [`docs/ui-mocks/a-ring.html`](docs/ui-mocks/a-ring.html).
+- **The card is scanned once, at boot.** Each playlist is a selection from that scan (`storage/library.*`) that never changes afterwards, so browsing reads nothing from the card, cannot disturb the stream, and cannot pull a list out from under the audio task.
+- **The record** is the `.art` file turned into a 212×212 texture in PSRAM and rotated per pixel while the music plays. See the art tool below.
+- **PC tests.** `sh firmware/test/host/run.sh <scratch folder>` compiles the UI, timer, chime and audio manager against small stand-ins with g++, runs through every screen, and writes a picture of each.
 
 ### Memory budget (PSRAM-backed, but Bluetooth still lives in internal SRAM)
 
@@ -191,9 +202,10 @@ The board moved from a no-PSRAM WROOM-32 (~250–290KB usable internal SRAM, eve
 | LVGL draw buffer (single, 240×80) | internal (DMA) | 38.4KB |
 | BT PCM ring buffer | internal | 10KB |
 | Album art (≤240×240 RGB565, `ART_MAX_SIDE`) | PSRAM | ≤112.5KB |
-| LVGL widget trees, song library (up to `MAX_SONGS` = 100) | PSRAM | ~0.7KB per list button, plus 8KB path chunks |
+| Record textures (212×212, two) | PSRAM | 180KB |
+| Shape lists, song library (up to `MAX_SONGS` = 1000) | PSRAM | ~20KB, plus ~100 bytes per song |
 
-Measured on real hardware (`docs/MEMORY.md` has the full bring-up log): after BT init + SD mount + a 79-song library on PCB v3, internal SRAM has **~80KB free, largest block ~65KB**; once the tasks are running that is **~61KB free, largest ~49KB**. Speakers connected and streamed at that level. Measured at build: **16.9% static RAM, 52.3% flash**.
+Measured on real hardware (`docs/MEMORY.md` has the full bring-up log): after BT init + SD mount + a 79-song library on PCB v3, internal SRAM has **~80KB free, largest block ~65KB**; once the tasks are running that is **~61KB free, largest ~49KB**. Speakers connected and streamed at that level. Measured at build: **18.2% static RAM, 54.3% flash**.
 
 ---
 
@@ -212,7 +224,7 @@ Always name the environment: a plain `pio run -t upload` flashes every one in tu
 
 ### Serial console
 
-On PCB v3 the serial console is always on: type `help` in the monitor to drive the UI (`play`, `next`, `cw 5`, ...) alongside the real controls. On the ESP32-CAM it needs the `esp32cam-debug` build, because touch uses the serial pins.
+On PCB v3 the serial console is always on: type `help` in the monitor to drive the UI (`push`, `hold`, `cw 5`, `next`, ...) alongside the real controls. `goto <screen>`, `state`, `speed <n>` and `endphase` help with testing the timer. On the ESP32-CAM it needs the `esp32cam-debug` build, because touch uses the serial pins.
 
 ## Album Art Pre-Scaler Tool
 

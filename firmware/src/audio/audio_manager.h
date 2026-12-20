@@ -25,9 +25,8 @@ namespace AudioMgr {
     /// Must be called frequently from the audio task to feed the decoder
     void loop();
 
-    /// Point playback at the song library. NOT copied — the caller keeps
-    /// ownership and the vector must outlive playback (it's the single
-    /// app-lifetime library in main.cpp; avoids a full duplicate in RAM).
+    /// Point playback at the song library, at boot, before the tasks run. NOT
+    /// copied — the vector must outlive playback (see storage/library.h).
     void setPlaylist(const SongList *songs);
 
     /// Playback controls
@@ -35,11 +34,25 @@ namespace AudioMgr {
     void pause();
     void resume();
     void stop();
-    void next();
+    void next();                // Always moves on, also in Repeat One
     void prev();
 
-    /// Volume (0-21)
+    /// Play song `index` of `songs` and continue through that list. The same
+    /// ownership rule as setPlaylist, and the list must never change while it
+    /// may be playing (the Library's lists are fixed after boot). The audio
+    /// task switches list and song in one step.
+    void playFrom(const SongList *songs, int index);
+
+    /// Play the timer chime (a Chime::Kind) over the turned-down music, or
+    /// over silence if the music is paused. thenPause: fade the music out and
+    /// leave it paused after the chime. Returns false if no speaker is taking
+    /// audio; then nothing sounds and nothing is paused.
+    bool chime(int kind, bool thenPause);
+
+    /// Volume (0-21). setVolume does not write flash; call saveVolume once
+    /// the knob has settled.
     void setVolume(int vol);
+    void saveVolume();
     int  getVolume();
 
     /// Playback mode
@@ -57,6 +70,7 @@ namespace AudioMgr {
     bool isPlaying();
     int  currentIndex();
     const SongInfo* currentSong();
+    const SongList* currentList();      // the list currentIndex() belongs to
     uint32_t positionSec();     // Current position in seconds
     uint32_t durationSec();     // Estimated duration (exact for CBR)
 }

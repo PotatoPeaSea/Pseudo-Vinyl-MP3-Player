@@ -4,6 +4,7 @@
 #include "debug_console.h"
 #include "../input/input_manager.h"
 #include "../display/display_manager.h"
+#include "../display/ui_manager.h"
 #include "heap_report.h"
 
 // ── Command table ───────────────────────────────────────────
@@ -25,30 +26,42 @@ struct Command {
 #endif
 
 static const Command COMMANDS[] = {
-    { "play",  'p', InputEvent::BTN_PLAY,  "Play/pause; select in menus" CONTROL("encoder push", "tap") },
-    { "next",  'n', InputEvent::BTN_NEXT,  "Next track / next screen" CONTROL("Next", "swipe left") },
-    { "prev",  'b', InputEvent::BTN_PREV,  "Prev track / prev screen" CONTROL("Prev", "swipe right") },
-    { "cw",    '+', InputEvent::ENC_CW,    "Vol up / focus next" CONTROL("turn right", "drag up") },
-    { "ccw",   '-', InputEvent::ENC_CCW,   "Vol down / focus prev" CONTROL("turn left", "drag down") },
-    { "press", 'e', InputEvent::ENC_PRESS, "Back / to Now Playing" CONTROL("hold encoder", "long press") },
-    { "mode",  'm', InputEvent::MODE_CYCLE, "Cycle play mode" CONTROL("hold Next on Now Playing", "tap top bar") },
-    { "tone",  't', InputEvent::TONE_TEST,  "Toggle 440Hz test tone (bypasses SD+MP3)" },
+    { "push",  'p', InputEvent::ENC_PUSH, "Do it: play/pause, choose, save" CONTROL("push encoder", "tap") },
+    { "hold",  'h', InputEvent::ENC_HOLD, "Back one level; on the record: open the ring" CONTROL("hold encoder", "long press") },
+    { "cw",    '+', InputEvent::ENC_CW,   "Turn right: volume up, next row" CONTROL("turn right", "drag up") },
+    { "ccw",   '-', InputEvent::ENC_CCW,  "Turn left: volume down, previous row" CONTROL("turn left", "drag down") },
+    { "next",  'n', InputEvent::BTN_NEXT, "Next track, on every screen" CONTROL("Next", "swipe left") },
+    { "prev",  'b', InputEvent::BTN_PREV, "Previous track, on every screen" CONTROL("Prev", "swipe right") },
 };
 static const int NUM_COMMANDS = sizeof(COMMANDS) / sizeof(COMMANDS[0]);
 
 // Alternate spellings accepted for convenience
 struct Alias { const char *word; const char *canonical; };
 static const Alias ALIASES[] = {
-    { "pause",  "play" },
+    { "play",   "push" },
+    { "pause",  "push" },
+    { "press",  "push" },
+    { "enter",  "push" },
+    { "back",   "hold" },
     { "up",     "cw"   },
     { "down",   "ccw"  },
     { "right",  "cw"   },
     { "left",   "ccw"  },
-    { "enter",  "press" },
-    { "enc",    "press" },
-    { "back",   "press" },
+    { "turn",   "cw"   },
 };
 static const int NUM_ALIASES = sizeof(ALIASES) / sizeof(ALIASES[0]);
+
+// Run by the UI task (UI::console), because they reach into the UI's state
+struct UiCommand { const char *word; const char *help; };
+static const UiCommand UI_COMMANDS[] = {
+    { "goto",     "goto <screen>: record ring timer playlists songs bluetooth settings timerset" },
+    { "state",    "Print screen, timer and player state" },
+    { "speed",    "speed <n>: run the timer n times faster (\"speed 1\" = normal)" },
+    { "endphase", "End the running timer phase now" },
+    { "chime",    "chime [2]: play the focus-over chime (2 = break-over)" },
+    { "mode",     "Cycle play mode" },
+    { "tone",     "Toggle 440Hz test tone (bypasses SD+MP3)" },
+};
 
 // ── Line buffer ─────────────────────────────────────────────
 static char lineBuf[64];
@@ -60,13 +73,14 @@ static void printHelp() {
     for (int i = 0; i < NUM_COMMANDS; i++) {
         Serial.printf("  %-6s (%c)  %s\n", COMMANDS[i].word, COMMANDS[i].key, COMMANDS[i].help);
     }
+    for (const UiCommand &c : UI_COMMANDS) Serial.printf("  %-11s %s\n", c.word, c.help);
     Serial.println("  heap        Heap report (internal + PSRAM) and UI frame timing");
-    Serial.println("  help   (h)  Show this list");
+    Serial.println("  help   (?)  Show this list");
     Serial.println();
     Serial.println("  Repeat with a count: \"cw 5\" turns the encoder 5 clicks.");
     Serial.println("  Shortcuts need Enter too, except + and - which fire instantly.");
-    Serial.println("  Aliases: pause=play, up/right=cw, down/left=ccw,");
-    Serial.println("           enter/enc/back=press");
+    Serial.println("  Aliases: play/pause/press/enter=push, back=hold,");
+    Serial.println("           up/right/turn=cw, down/left=ccw");
     Serial.println("───────────────────────────────────────────────────");
 }
 
@@ -85,7 +99,7 @@ static const Command *findCommand(const char *word) {
 
 static void fire(const Command *cmd, int count) {
     if (count < 1) count = 1;
-    if (count > 50) count = 50;     // Don't flood the 16-slot event queue absurdly
+    if (count > 50) count = 50;     // the event queue holds 63
     for (int i = 0; i < count; i++) {
         Input::inject(cmd->event);
     }
@@ -101,7 +115,7 @@ static void handleLine(char *line) {
     char *countStr = strtok(nullptr, " \t");
     int count = countStr ? atoi(countStr) : 1;
 
-    if (strcmp(word, "help") == 0 || strcmp(word, "h") == 0 || strcmp(word, "?") == 0) {
+    if (strcmp(word, "help") == 0 || strcmp(word, "?") == 0) {
         printHelp();
         return;
     }
@@ -109,6 +123,12 @@ static void handleLine(char *line) {
     if (strcmp(word, "heap") == 0) {
         HeapReport::print("console");
         Display::requestFrameStats();   // printed by the UI task
+        return;
+    }
+
+    for (const UiCommand &c : UI_COMMANDS) {
+        if (strcmp(word, c.word) != 0) continue;
+        if (!UI::console(word, countStr)) Serial.println("[Debug] busy, try again");
         return;
     }
 

@@ -19,9 +19,9 @@ struct Button {
 };
 
 static Button buttons[] = {
-    { PIN_ENC_SW,   INPUT_PULLUP, InputEvent::BTN_PLAY, InputEvent::ENC_PRESS },
+    { PIN_ENC_SW,   INPUT_PULLUP, InputEvent::ENC_PUSH, InputEvent::ENC_HOLD },
     // Input-only pins: no internal pull-up exists, the board has 10k ones
-    { PIN_BTN_NEXT, INPUT,        InputEvent::BTN_NEXT, InputEvent::BTN_NEXT_HOLD },
+    { PIN_BTN_NEXT, INPUT,        InputEvent::BTN_NEXT, InputEvent::NONE },
     { PIN_BTN_PREV, INPUT,        InputEvent::BTN_PREV, InputEvent::NONE },
 };
 

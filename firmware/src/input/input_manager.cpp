@@ -8,8 +8,12 @@
 #endif
 
 // ── Event Queue ─────────────────────────────────────────────
-#define EVENT_QUEUE_SIZE 16
+// One writer (input task), one reader (UI task). 64 slots: the UI task can be
+// away for ~100ms while it loads a cover, and a fast spin of the knob or a
+// repeated console command must not lose clicks.
+#define EVENT_QUEUE_SIZE 64
 static volatile InputEvent eventQueue[EVENT_QUEUE_SIZE];
+static volatile uint32_t eventTime[EVENT_QUEUE_SIZE];
 static volatile uint8_t qHead = 0;
 static volatile uint8_t qTail = 0;
 
@@ -17,38 +21,20 @@ static void pushEvent(InputEvent evt) {
     uint8_t next = (qHead + 1) % EVENT_QUEUE_SIZE;
     if (next != qTail) {    // Don't overflow
         eventQueue[qHead] = evt;
+        eventTime[qHead] = millis();
         qHead = next;
     }
 }
 
-// ── Shared touch state (written by input task, read by UI task) ─
-// One 32-bit word so the UI task never sees a torn x/y/pressed triple.
-static volatile uint32_t s_sample = 0;
-static volatile uint16_t s_claimedSeq = 0;
-
 #if TOUCH_ENABLED
-
-static uint16_t s_seq = 0;   // current/last touch sequence number
-
-static void publish(bool pressed, uint16_t x, uint16_t y) {
-    s_sample = ((pressed ? 1u : 0u) << 31) |
-               ((uint32_t)(s_seq & 0x7FFF) << 16) |
-               ((uint32_t)(x & 0xFF) << 8) |
-               (uint32_t)(y & 0xFF);
-}
-
-static void claim() {
-    s_claimedSeq = s_seq;
-}
 
 // ── Gesture recogniser ──────────────────────────────────────
 //
 //   PENDING  finger down, hasn't moved TOUCH_AXIS_LOCK_PX yet
-//     → moves mostly sideways  → HORIZ (claimed; swipe decided on lift)
-//     → moves mostly up/down   → VERT  (DRAG_UP/DOWN steps while moving,
-//                                       NOT claimed: LVGL scrolls lists)
-//     → held TOUCH_LONG_MS     → LONG  (claimed; ENC_PRESS fired at once)
-//     → lifted                 → TOUCH_TAP / TOUCH_TAP_TOP
+//     → moves mostly sideways  → HORIZ (swipe decided on lift)
+//     → moves mostly up/down   → VERT  (ENC_CW/CCW steps while moving)
+//     → held TOUCH_LONG_MS     → LONG  (ENC_HOLD fired at once)
+//     → lifted                 → ENC_PUSH
 //
 // Swipe direction follows "page turning": finger moves left = NEXT.
 enum class TState : uint8_t { IDLE, PENDING, HORIZ, VERT, LONG };
@@ -62,26 +48,23 @@ static uint8_t  missed = 0;           // consecutive failed reads mid-touch
 static void onRelease() {
     switch (ts) {
         case TState::PENDING:
-            pushEvent(startY < TOUCH_TOP_ZONE_PX ? InputEvent::TOUCH_TAP_TOP
-                                                 : InputEvent::TOUCH_TAP);
+            pushEvent(InputEvent::ENC_PUSH);
             break;
         case TState::HORIZ: {
             int dx = lastX - startX;
             if (dx <= -TOUCH_SWIPE_PX)      pushEvent(InputEvent::BTN_NEXT);
             else if (dx >= TOUCH_SWIPE_PX)  pushEvent(InputEvent::BTN_PREV);
-            // shorter: cancelled — the claim still kept LVGL from clicking
+            // shorter: cancelled
             break;
         }
         default:
             break;   // VERT already emitted its steps, LONG fired on hold
     }
     ts = TState::IDLE;
-    publish(false, lastX, lastY);
 }
 
 static void track(const Touch::Point &p, uint32_t now) {
     if (ts == TState::IDLE) {
-        if (++s_seq > 0x7FFF || s_seq == 0) s_seq = 1;
         ts = TState::PENDING;
         startX = lastX = p.x;
         startY = lastY = p.y;
@@ -89,7 +72,6 @@ static void track(const Touch::Point &p, uint32_t now) {
     }
     lastX = p.x;
     lastY = p.y;
-    publish(true, p.x, p.y);
 
     int dx = lastX - startX;
     int dy = lastY - startY;
@@ -98,25 +80,23 @@ static void track(const Touch::Point &p, uint32_t now) {
         if (abs(dx) >= TOUCH_AXIS_LOCK_PX || abs(dy) >= TOUCH_AXIS_LOCK_PX) {
             if (abs(dx) > abs(dy)) {
                 ts = TState::HORIZ;
-                claim();
             } else {
                 ts = TState::VERT;
                 stepY = startY;
             }
         } else if (now - startMs >= TOUCH_LONG_MS) {
             ts = TState::LONG;
-            claim();
-            pushEvent(InputEvent::ENC_PRESS);
+            pushEvent(InputEvent::ENC_HOLD);
         }
     }
 
     if (ts == TState::VERT) {
         while (lastY <= stepY - TOUCH_VOL_STEP_PX) {   // finger moved up
-            pushEvent(InputEvent::DRAG_UP);
+            pushEvent(InputEvent::ENC_CW);
             stepY -= TOUCH_VOL_STEP_PX;
         }
         while (lastY >= stepY + TOUCH_VOL_STEP_PX) {   // finger moved down
-            pushEvent(InputEvent::DRAG_DOWN);
+            pushEvent(InputEvent::ENC_CCW);
             stepY += TOUCH_VOL_STEP_PX;
         }
     }
@@ -172,25 +152,14 @@ void Input::poll() {
 #endif
 }
 
-InputEvent Input::getEvent() {
-    if (qTail == qHead) return InputEvent::NONE;
-    InputEvent evt = eventQueue[qTail];
+bool Input::getEvent(InputEvent &evt, uint32_t &atMs) {
+    if (qTail == qHead) return false;
+    evt = eventQueue[qTail];
+    atMs = eventTime[qTail];
     qTail = (qTail + 1) % EVENT_QUEUE_SIZE;
-    return evt;
-}
-
-bool Input::hasEvent() {
-    return qTail != qHead;
+    return true;
 }
 
 void Input::inject(InputEvent evt) {
     pushEvent(evt);
-}
-
-uint32_t Input::touchSample() {
-    return s_sample;
-}
-
-uint16_t Input::claimedSeq() {
-    return s_claimedSeq;
 }

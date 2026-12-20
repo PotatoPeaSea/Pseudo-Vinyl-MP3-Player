@@ -69,26 +69,24 @@
 #define LV_USE_ASSERT_OBJ        0
 #define LV_USE_ASSERT_STYLE      0
 
-/* Fonts — only the sizes actually used (12 subtitle, 14 default, 16 title) */
-#define LV_FONT_MONTSERRAT_12   1
-#define LV_FONT_MONTSERRAT_14   1
-#define LV_FONT_MONTSERRAT_16   1
-#define LV_FONT_MONTSERRAT_20   0
-#define LV_FONT_DEFAULT          &lv_font_montserrat_14
+/* Fonts — the UI brings its own (src/ui/fonts), so no built-in ones */
+#define LV_FONT_MONTSERRAT_14   0
+#define LV_FONT_CUSTOM_DECLARE   LV_FONT_DECLARE(font_mono_14)
+#define LV_FONT_DEFAULT          &font_mono_14
 
 /* Symbols (used in UI) */
 #define LV_USE_FONT_PLACEHOLDER  1
 
-/* Widgets — only what the UI instantiates: arc, btn, img, label (+list) */
-#define LV_USE_ARC               1
+/* Widgets — none: the UI is one object that draws itself (src/ui/scene.h) */
+#define LV_USE_ARC               0
 #define LV_USE_BAR               0
-#define LV_USE_BTN               1
+#define LV_USE_BTN               0
 #define LV_USE_BTNMATRIX         0
 #define LV_USE_CANVAS            0
 #define LV_USE_CHECKBOX          0
 #define LV_USE_DROPDOWN          0
-#define LV_USE_IMG               1
-#define LV_USE_LABEL             1
+#define LV_USE_IMG               0
+#define LV_USE_LABEL             0
 #define LV_USE_LINE              0
 #define LV_USE_ROLLER            0
 #define LV_USE_SLIDER            0
@@ -104,7 +102,7 @@
 #define LV_USE_IMGBTN            0
 #define LV_USE_KEYBOARD          0
 #define LV_USE_LED               0
-#define LV_USE_LIST              1
+#define LV_USE_LIST              0
 #define LV_USE_MENU              0
 #define LV_USE_METER             0
 #define LV_USE_MSGBOX            0

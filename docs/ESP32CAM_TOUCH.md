@@ -46,20 +46,19 @@ set them to 4-wire SPI.
 
 ## Touch controls
 
-| Where | Gesture | Action |
-|---|---|---|
-| Now Playing | tap | play / pause |
-| | tap the top bar | cycle play mode |
-| | swipe left / right | next / previous track |
-| | drag up / down | volume (one step per ~14 px) |
-| | long press | song list |
-| Menus | tap an item | select |
-| | drag up / down | scroll the list |
-| | swipe left / right | next / previous screen |
-| | long press | back (from the song list: Now Playing) |
+The same on every screen; see the [user guide](USER_GUIDE.md#3-controls) for what turn, push and hold do.
 
-You can tune the thresholds in `src/board/board_esp32cam.h` (`TOUCH_*`). If taps land in the
-wrong place, run the touch test and set `TOUCH_SWAP_XY` or
+| Gesture | Same as |
+|---|---|
+| tap anywhere | push the knob |
+| drag up / down | turn it right / left (one step per ~14 px) |
+| long press | hold it |
+| swipe left / right | Next / Previous |
+
+Tapping a list row does not pick that row: drag until it is in the middle, then tap.
+
+You can tune the thresholds in `src/board/board_esp32cam.h` (`TOUCH_*`). If swipes go the
+wrong way, run the touch test and set `TOUCH_SWAP_XY` or
 `TOUCH_INVERT_X/Y`.
 
 ## Bring-up order

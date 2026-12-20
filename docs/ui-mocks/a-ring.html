@@ -299,14 +299,14 @@ function homeView(S){const sg=cur(S);let o=BG+artLayer(S)+spindle;
   o+=ico('speaker',120,72,26,C.cream)+TX(120,122,String(S.vol),{k:'d',z:48})+TX(120,160,'VOLUME',{z:12,f:C.dim,ls:2});return o}
  o+=lanes(S);
  /* title plate */
- o+=`<rect x="34" y="64" width="172" height="46" rx="12" fill="${C.ink}" fill-opacity=".74"/>`;
- o+=TX(120,81,fit(sg.title,"d",16,158),{k:'d',z:16})+TX(120,98,fit(sg.artist,"m",12,158),{z:12,f:C.dim});
+ o+=`<rect x="44" y="153" width="152" height="35" rx="12" fill="${C.ink}" fill-opacity=".74"/>`;
+ o+=TX(120,164,fit(sg.title,"d",14,138),{k:'d',z:14})+TX(120,179,fit(sg.artist,"m",12,138),{z:12,f:C.dim});
  /* time pill */
- const tt=mmss(S.pos)+' / '+mmss(sg.dur);const w=tw(tt,'m',14)+(S.playing?20:40);
- o+=`<rect x="${120-w/2}" y="130" width="${w}" height="22" rx="11" fill="${C.ink}" fill-opacity=".74"/>`;
- if(S.playing)o+=TX(120,141.5,tt,{z:14});else{o+=ico('pause',120-w/2+16,141.5,13,C.gold)+TX(120+8,141.5,tt,{z:14})}
+ const tt=mmss(S.pos)+' / '+mmss(sg.dur);const w=tw(tt,'m',12)+(S.playing?18:36);
+ o+=`<rect x="${120-w/2}" y="191.5" width="${w}" height="19" rx="9.5" fill="${C.ink}" fill-opacity=".74"/>`;
+ if(S.playing)o+=TX(120,201,tt,{z:12});else{o+=ico('pause',120-w/2+14,201,13,C.gold)+TX(120+8,201,tt,{z:12})}
  if(S.mode!=='normal')o+=`<circle cx="120" cy="49" r="12" fill="${C.ink}" fill-opacity=".74"/>`+ico(S.mode,120,49,16,C.cream,2.4);
- o+=timerPill(S,170);return o}
+ o+=timerPill(S,77);return o}
 function waitView(S){let o=BG+artLayer(S,.84);o+=arc(116,0,360,4,C.faint)+arc(116,0,Math.min(1,S.pos/cur(S).dur)*360,4,'rgba(216,165,40,.4)');
  const a=(S.t/7)%360;o+=arc(110,a,a+70,3,C.gold,'round');
  o+=`<g opacity="${(.65+.35*Math.sin(S.t/300)).toFixed(2)}">${ico('bt',120,78,38,C.gold,2)}</g>`;

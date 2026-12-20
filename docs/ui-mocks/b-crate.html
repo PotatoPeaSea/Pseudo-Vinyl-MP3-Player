@@ -1,0 +1,1204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Crate - round player UI mock</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#1b1713; --ink2:#2a241d; --ink3:#3a3228; --kraft:#c8ad80; --kraftD:#a68a5d; --kraftL:#dfcb9f;
+  --cream:#f2e8d0; --gold:#d4a437; --tomato:#e0623a; --sage:#9bb27a; --teal:#6fb0b8; --dim:#a89878;
+  --disp:'Barlow Condensed','Arial Narrow','Roboto Condensed',Arial,sans-serif;
+  --mono:'DM Mono',Consolas,Menlo,monospace;
+}
+*{box-sizing:border-box}
+html{background:#14110e}
+body{margin:0;color:var(--cream);font-family:var(--disp);font-size:17px;line-height:1.4;background:#14110e}
+.wrap{max-width:1100px;margin:0 auto;padding:28px 24px 80px}
+h1{font:700 54px/1 var(--disp);letter-spacing:.01em;margin:0;color:var(--kraft)}
+h2{font:700 30px/1.1 var(--disp);margin:56px 0 6px;color:var(--gold);letter-spacing:.02em}
+h3{font:600 20px/1.2 var(--disp);margin:22px 0 6px;color:var(--kraftL)}
+.eyebrow{font:500 13px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.rule{font:600 24px/1.25 var(--disp);color:var(--cream);margin:12px 0 0;max-width:860px}
+p,li{color:#e7dcc2}
+.muted{color:var(--dim)}
+a{color:var(--gold)}
+code,.mono{font-family:var(--mono);font-size:14px}
+
+/* ---------- device ---------- */
+#stage{position:relative;overflow-x:auto;margin-top:22px;padding-bottom:6px}
+#case{position:relative;width:1026px;height:608px;background:#c7b086;border-radius:40px;
+  box-shadow:inset 0 0 0 2px #b59d70, 0 18px 40px rgba(0,0,0,.55), inset 0 -8px 0 rgba(0,0,0,.08);user-select:none;-webkit-user-select:none}
+#case .hw{position:absolute;border:0;background:none;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#bNext{left:56px;top:33px;width:184px;height:182px}
+#bPrev{left:56px;top:393px;width:184px;height:182px}
+.hw svg .top{transition:transform .06s}
+.hw.down svg .top{transform:translateY(5px)}
+#knobHole{position:absolute;left:94px;top:240px;width:128px;height:128px;border-radius:50%;background:#a68a5d;box-shadow:inset 0 3px 8px rgba(0,0,0,.45)}
+#knob{left:100px;top:246px;width:116px;height:116px;border-radius:50%;
+  background:radial-gradient(circle at 40% 35%,#4a5058,#2b2f35 70%);box-shadow:0 5px 0 #15171a,0 8px 14px rgba(0,0,0,.45);overflow:hidden}
+#knobTop{position:absolute;inset:0;border-radius:50%;
+  background:repeating-conic-gradient(rgba(255,255,255,.07) 0 4deg,rgba(0,0,0,.14) 4deg 8deg);transition:transform .08s}
+#knobTop:after{content:"";position:absolute;left:50%;top:7px;width:6px;height:20px;margin-left:-3px;border-radius:3px;background:#c7b086}
+#knob.down{transform:translateY(4px);box-shadow:0 1px 0 #15171a}
+.turn{position:absolute;width:44px;height:44px;border-radius:50%;border:2px solid #9d8559;background:rgba(0,0,0,.06);color:#6b5632;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+.turn:hover{background:rgba(0,0,0,.14)}
+#tCCW{left:34px;top:282px} #tCW{left:244px;top:282px}
+.cap{position:absolute;font:500 12px var(--mono);letter-spacing:.12em;color:#7a6338;text-transform:uppercase}
+#dispRing{position:absolute;left:377px;top:56px;width:496px;height:496px;border-radius:50%;background:#8f774d;box-shadow:inset 0 4px 10px rgba(0,0,0,.4),0 1px 0 rgba(255,255,255,.2)}
+#disp{position:absolute;left:385px;top:64px;width:480px;height:480px;border-radius:50%;overflow:hidden;background:#000}
+#ui{position:absolute;left:0;top:0;width:240px;height:240px;transform:scale(2);transform-origin:0 0}
+#legend{margin-top:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:6px 22px;background:var(--ink2);border:1px solid var(--ink3);border-radius:8px;padding:12px 16px}
+#legend div{display:flex;gap:10px;font-size:17px}
+#legend b{font:500 13px var(--mono);letter-spacing:.06em;color:var(--gold);min-width:96px;padding-top:3px;text-transform:uppercase}
+#legend .ctx{grid-column:1/-1;font:600 20px var(--disp);color:var(--kraft)}
+.bar{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;margin-top:14px;font-size:16px}
+.bar label{display:flex;align-items:center;gap:8px;cursor:pointer}
+.bar button,.bar select{font:500 14px var(--mono);background:var(--ink2);color:var(--cream);border:1px solid #5a4d3a;border-radius:6px;padding:6px 10px;cursor:pointer}
+.bar button:hover{border-color:var(--gold)}
+#evlog{font:400 13px/1.5 var(--mono);color:var(--dim);margin-top:10px;min-height:60px;background:#100e0b;border-radius:6px;padding:8px 12px}
+
+/* ---------- screen css (240x240 space) ---------- */
+.scr{position:absolute;left:0;top:0;width:240px;height:240px;background:#1b1713;overflow:hidden;color:#f2e8d0;font-family:var(--disp)}
+.a{position:absolute}
+.t12{font:500 12px/14px var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.t14m{font:500 14px/16px var(--mono)}
+.t14{font:600 14px/16px var(--disp);letter-spacing:.02em}
+.t18{font:600 18px/20px var(--disp)}
+.t26{font:700 26px/28px var(--disp)}
+.t56{font:700 56px/56px var(--disp);letter-spacing:-1px;font-variant-numeric:tabular-nums}
+.dimc{color:#a89878}.gold{color:#d4a437}.inkc{color:#1b1713}.kl{color:#dfcb9f}.cr{color:#f2e8d0}
+.c1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.c4{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.c2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.artwrap.spin{animation:spin 4s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ---------- sheet ---------- */
+#sheet{display:grid;grid-template-columns:repeat(auto-fill,minmax(262px,1fr));gap:26px 18px;margin-top:18px}
+figure{margin:0}
+.fr{position:relative;width:240px;height:240px;border-radius:50%;overflow:hidden;box-shadow:0 0 0 7px #a68a5d,0 0 0 9px #6e5a38;margin:9px}
+figcaption{margin-top:14px;font-size:16px;line-height:1.35;color:#e7dcc2;max-width:250px}
+figcaption b{font:500 12px var(--mono);letter-spacing:.1em;color:var(--gold);display:block;text-transform:uppercase;margin-bottom:2px}
+
+table{border-collapse:collapse;width:100%;font-size:15.5px;margin-top:12px}
+th,td{border:1px solid var(--ink3);padding:6px 9px;text-align:left;vertical-align:top}
+th{background:var(--ink2);font:500 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--gold)}
+td:first-child{font-weight:700;color:var(--kraftL);white-space:nowrap}
+.tblwrap{overflow-x:auto}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px 30px}
+.box{background:var(--ink2);border:1px solid var(--ink3);border-radius:8px;padding:6px 18px 14px}
+ul{padding-left:20px;margin:6px 0}
+li{margin:4px 0}
+svg text{font-family:var(--disp)}
+body.only-sheet .wrap>section:not(#s-sheet), body.only-sheet header{display:none}
+body.only-flow .wrap>section:not(#s-flow), body.only-flow header{display:none}
+body.only-device .wrap>section:not(#s-device){display:block}
+body.only-device .wrap>section:not(#s-device){display:none}
+#testout{white-space:pre-wrap;font:12px/1.4 var(--mono);color:#9bd}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="eyebrow">Direction B &middot; round player UI mock</div>
+  <h1>Crate</h1>
+  <p class="rule"><span class="gold">The rule:</span> push goes one level in, hold comes out one level (from the top of the crate it returns to the turntable), turning flips one thing at a time, and NEXT / PREV jump a whole section.</p>
+  <p class="muted" style="max-width:860px;margin-top:10px">Your music is a crate of records. You flip through sleeves, open one to see its songs as tracks on a side, and the one playing sits on the turntable. Study timer, Bluetooth and Settings are records in the same crate. Try it below with the keyboard: Left/Right = turn, Enter = push (hold 0.65 s = hold), Up = NEXT, Down = PREV. Hold Up = play mode. Hold Down = back to the turntable.</p>
+</header>
+
+<section id="s-device">
+<h2>1. Interactive device</h2>
+<div id="stage">
+<div id="case">
+  <div id="dispRing"></div>
+  <button class="hw" id="bNext" aria-label="NEXT button" title="NEXT (Up arrow). Hold: play mode">
+    <svg width="184" height="182" viewBox="0 0 184 182"><polygon points="92,26 30,150 154,150" fill="#8a6a1c" stroke="#8a6a1c" stroke-width="30" stroke-linejoin="round" transform="translate(0,7)"/><g class="top"><polygon points="92,26 30,150 154,150" fill="#d0a236" stroke="#d0a236" stroke-width="30" stroke-linejoin="round"/></g></svg>
+  </button>
+  <button class="hw" id="bPrev" aria-label="PREV button" title="PREV (Down arrow). Hold: back to turntable (new)">
+    <svg width="184" height="182" viewBox="0 0 184 182"><polygon points="92,156 30,32 154,32" fill="#8a6a1c" stroke="#8a6a1c" stroke-width="30" stroke-linejoin="round" transform="translate(0,7)"/><g class="top"><polygon points="92,156 30,32 154,32" fill="#d0a236" stroke="#d0a236" stroke-width="30" stroke-linejoin="round"/></g></svg>
+  </button>
+  <div id="knobHole"></div>
+  <div class="hw" id="knob" role="button" aria-label="Knob: push or hold" title="Knob. Click = push. Press and hold = hold. Mouse wheel = turn."><div id="knobTop"></div></div>
+  <button class="turn" id="tCCW" title="Turn counter-clockwise (Left arrow)" aria-label="Turn left"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v5h5"/></svg></button>
+  <button class="turn" id="tCW" title="Turn clockwise (Right arrow)" aria-label="Turn right"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M20 4v5h-5"/></svg></button>
+  <div class="cap" style="left:30px;top:340px">turn</div><div class="cap" style="left:246px;top:340px">turn</div>
+  <div id="disp"><div id="ui"></div></div>
+</div>
+</div>
+<div id="legend"></div>
+<div class="bar">
+  <label><input type="checkbox" id="chk60"> 60x timer speed</label>
+  <button id="btnDrop">Drop speaker connection</button>
+  <label>Jump to screen <select id="selGoto"></select></label>
+  <button id="btnReset">Reset</button>
+</div>
+<div id="evlog">Audio and music events appear here.</div>
+</section>
+
+<section id="s-sheet">
+<h2>2. Screen sheet</h2>
+<p class="muted">Every frame is 240 x 240 at 1x, drawn by the same code as the live device. Text sizes used: 12, 14, 18, 26 and 56 px. Two families: Barlow Condensed (names, titles, numerals) and DM Mono (stamped labels, times).</p>
+<div id="sheet"></div>
+</section>
+
+<section id="s-flow">
+<h2>3. Flow map</h2>
+<p class="muted">Gold arrows: push. Cream dashed arrows: hold. Two buttons work from every screen: hold NEXT cycles the play mode, hold PREV (new firmware) returns to the turntable.</p>
+<svg id="flow" viewBox="0 0 1000 470" width="100%" style="max-width:1000px;background:#1b1713;border-radius:8px;border:1px solid #3a3228">
+  <defs>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#d4a437"/></marker>
+    <marker id="ac" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#f2e8d0"/></marker>
+  </defs>
+  <g font-size="15" fill="#f2e8d0">
+    <rect x="40" y="46" width="150" height="350" rx="12" fill="#2a241d" stroke="#c8ad80" stroke-width="2"/>
+    <text x="115" y="210" text-anchor="middle" font-size="24" font-weight="700" fill="#c8ad80">CRATE</text>
+    <text x="115" y="232" text-anchor="middle" fill="#a89878">flip records</text>
+    <text x="115" y="252" text-anchor="middle" fill="#a89878">Music | Tools</text>
+    <text x="115" y="272" text-anchor="middle" fill="#a89878" font-size="13">NEXT / PREV: section</text>
+
+    <rect x="360" y="40" width="150" height="62" rx="10" fill="#2a241d" stroke="#c8ad80" stroke-width="2"/>
+    <text x="435" y="66" text-anchor="middle" font-size="20" font-weight="700" fill="#c8ad80">RECORD</text>
+    <text x="435" y="88" text-anchor="middle" fill="#a89878">songs, one at a time</text>
+
+    <rect x="360" y="150" width="150" height="62" rx="10" fill="#2a241d" stroke="#e0623a" stroke-width="2"/>
+    <text x="435" y="176" text-anchor="middle" font-size="20" font-weight="700" fill="#e0623a">STUDY</text>
+    <text x="435" y="198" text-anchor="middle" fill="#a89878">timer record</text>
+
+    <rect x="360" y="240" width="150" height="62" rx="10" fill="#2a241d" stroke="#6fb0b8" stroke-width="2"/>
+    <text x="435" y="266" text-anchor="middle" font-size="20" font-weight="700" fill="#6fb0b8">BLUETOOTH</text>
+    <text x="435" y="288" text-anchor="middle" fill="#a89878">devices, one at a time</text>
+
+    <rect x="360" y="330" width="150" height="62" rx="10" fill="#2a241d" stroke="#a89878" stroke-width="2"/>
+    <text x="435" y="356" text-anchor="middle" font-size="20" font-weight="700" fill="#dfcb9f">SETTINGS</text>
+    <text x="435" y="378" text-anchor="middle" fill="#a89878">push to edit a value</text>
+
+    <rect x="700" y="40" width="170" height="62" rx="10" fill="#2a241d" stroke="#d4a437" stroke-width="3"/>
+    <text x="785" y="66" text-anchor="middle" font-size="20" font-weight="700" fill="#d4a437">NOW PLAYING</text>
+    <text x="785" y="88" text-anchor="middle" fill="#a89878">the turntable</text>
+
+    <rect x="700" y="150" width="170" height="62" rx="10" fill="#2a241d" stroke="#e0623a" stroke-width="2" stroke-dasharray="6 4"/>
+    <text x="785" y="176" text-anchor="middle" font-size="20" font-weight="700" fill="#e0623a">PHASE-END CARD</text>
+    <text x="785" y="198" text-anchor="middle" fill="#a89878">full screen colour</text>
+  </g>
+  <!-- push arrows (gold), hold arrows (cream dashed) -->
+  <g stroke-width="2.4" fill="none">
+    <path d="M190 63 H356" stroke="#d4a437" marker-end="url(#ag)"/>
+    <path d="M356 80 H194" stroke="#f2e8d0" stroke-dasharray="6 4" marker-end="url(#ac)"/>
+    <path d="M190 173 H356" stroke="#d4a437" marker-end="url(#ag)"/>
+    <path d="M356 190 H194" stroke="#f2e8d0" stroke-dasharray="6 4" marker-end="url(#ac)"/>
+    <path d="M190 263 H356" stroke="#d4a437" marker-end="url(#ag)"/>
+    <path d="M356 280 H194" stroke="#f2e8d0" stroke-dasharray="6 4" marker-end="url(#ac)"/>
+    <path d="M190 353 H356" stroke="#d4a437" marker-end="url(#ag)"/>
+    <path d="M356 370 H194" stroke="#f2e8d0" stroke-dasharray="6 4" marker-end="url(#ac)"/>
+    <!-- record <-> now playing -->
+    <path d="M510 63 H696" stroke="#d4a437" marker-end="url(#ag)"/>
+    <path d="M696 80 H514" stroke="#f2e8d0" stroke-dasharray="6 4" marker-end="url(#ac)"/>
+    <!-- shelf hold -> now playing (close the crate) -->
+    <path d="M115 46 V16 H785 V36" stroke="#f2e8d0" stroke-dasharray="6 4" marker-end="url(#ac)"/>
+    <!-- study -> alert -->
+    <path d="M510 173 H696" stroke="#e0623a" stroke-dasharray="2 4" marker-end="url(#ag)"/>
+    <path d="M696 190 H514" stroke="#e0623a" stroke-dasharray="2 4" marker-end="url(#ag)"/>
+    <!-- now playing -> bluetooth when waiting -->
+    <path d="M740 102 V270 H514" stroke="#d4a437" stroke-dasharray="2 4" marker-end="url(#ag)"/>
+  </g>
+  <g font-size="13" fill="#dfcb9f">
+    <text x="273" y="57" text-anchor="middle">push a record</text>
+    <text x="273" y="96" text-anchor="middle">hold</text>
+    <text x="273" y="167" text-anchor="middle">push</text>
+    <text x="273" y="206" text-anchor="middle">hold (timer keeps running)</text>
+    <text x="273" y="257" text-anchor="middle">push</text>
+    <text x="273" y="296" text-anchor="middle">hold</text>
+    <text x="273" y="347" text-anchor="middle">push</text>
+    <text x="273" y="386" text-anchor="middle">hold</text>
+    <text x="603" y="57" text-anchor="middle">push a song</text>
+    <text x="603" y="96" text-anchor="middle">hold</text>
+    <text x="603" y="167" text-anchor="middle">a phase ends</text>
+    <text x="603" y="206" text-anchor="middle">any input</text>
+    <text x="440" y="10" text-anchor="middle">hold at the top of the crate: close it, back to the turntable</text>
+    <text x="750" y="235" text-anchor="end">push while</text>
+    <text x="750" y="251" text-anchor="end">"Waiting for speaker"</text>
+  </g>
+  <g>
+    <rect x="40" y="420" width="920" height="40" rx="8" fill="#2a241d" stroke="#3a3228"/>
+    <text x="56" y="445" font-size="15" fill="#f2e8d0"><tspan fill="#d4a437" font-weight="700">From any screen:</tspan> hold NEXT = cycle play mode (toast and badge show it). Hold PREV (new firmware) = jump to Now Playing. Opening the app lands on Now Playing.</text>
+  </g>
+</svg>
+</section>
+
+<section id="s-controls">
+<h2>4. Control table</h2>
+<div class="tblwrap"><table>
+<thead><tr><th>Context</th><th>Turn</th><th>Push</th><th>Hold knob</th><th>NEXT / PREV</th><th>Hold NEXT</th><th>Hold PREV (new)</th></tr></thead>
+<tbody>
+<tr><td>Now Playing</td><td>Volume</td><td>Play / pause. While "Waiting for speaker": open Bluetooth</td><td>Out: this record's song list, on the playing song</td><td>Next / previous song</td><td rowspan="9">Cycle play mode: Normal, Shuffle, Repeat all, Repeat one. Big toast, then a badge on Now Playing</td><td rowspan="9">Go to Now Playing</td></tr>
+<tr><td>Crate shelf</td><td>Flip to the next record (wraps)</td><td>Open it</td><td>Close the crate: back to Now Playing</td><td>Jump Music / Tools</td></tr>
+<tr><td>Record (songs)</td><td>Flip one song. Spin fast: steps grow to 4, then 12, with a big letter or side shown</td><td>Play this song (top card: shuffle this record)</td><td>Out: back to the shelf</td><td>Jump to next / previous side (12 songs) or letter (All Songs)</td></tr>
+<tr><td>Study, not started</td><td>Focus length in 5 min steps</td><td>Start session 1</td><td>Out: shelf</td><td>Next / previous song</td></tr>
+<tr><td>Study, running</td><td>Volume</td><td>Pause (opens the pause menu)</td><td>Out: shelf. Timer keeps running</td><td>Next / previous song</td></tr>
+<tr><td>Study, paused</td><td>Choose Resume / Skip phase / End</td><td>Do the chosen item</td><td>Out: shelf. Timer stays paused</td><td>Next / previous song</td></tr>
+<tr><td>Bluetooth</td><td>Flip one device</td><td>Connect, or disconnect the connected one</td><td>Out: shelf</td><td>Jump Connected / Paired / New</td></tr>
+<tr><td>Settings</td><td>Flip one setting</td><td>Edit its value</td><td>Out: shelf</td><td>Jump Study / Device</td></tr>
+<tr><td>Settings, editing</td><td>Change the value</td><td>Save</td><td>Save and out (to the setting)</td><td>Same as push</td></tr>
+<tr><td>Phase-end card</td><td colspan="4">Any input dismisses the card and is not passed on. The next phase is already running.</td></tr>
+</tbody></table></div>
+
+<h3>Action counts, starting on Now Playing</h3>
+<div class="tblwrap"><table>
+<thead><tr><th>Task</th><th>Actions</th><th>Steps</th></tr></thead>
+<tbody>
+<tr><td>Turn on shuffle</td><td>1</td><td>Hold NEXT. Toast says SHUFFLE, badge stays.</td></tr>
+<tr><td>Play a song from another playlist</td><td>7 (neighbouring record, 3rd song)</td><td>Hold, hold (now at the shelf), turn 1, push, turn 2, push. Each further record is +1 turn; a far song in a long list is NEXT jumps or fast spinning.</td></tr>
+<tr><td>Start a 25 min focus session</td><td>5</td><td>Hold, hold, NEXT (jumps to Tools, lands on Study), push (opens), push (starts).</td></tr>
+<tr><td>Switch Bluetooth device</td><td>7</td><td>Hold, hold, NEXT, turn 1 (Bluetooth), push, turn 1 (list opens on the connected device), push. If waiting for speaker: push, turn, push = 3.</td></tr>
+<tr><td>Check the timer while music plays</td><td>0</td><td>The timer chip is at the bottom of every screen except Study: phase, time left.</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="s-notes">
+<h2>5. Notes</h2>
+<div class="cols">
+<div class="box">
+<h3>Pomodoro in this design</h3>
+<ul>
+<li>Study is a record in the Tools section. It has 8 tracks: focus, break, focus, break, focus, break, focus, long break. Focus bands are wide, breaks are thin.</li>
+<li>The tonearm sits in the current track and moves inward as time passes. Finished tracks light up in their phase colour (focus red, break green, long break blue). The time is on the label in 56 px numerals.</li>
+<li>Focus length is set with the knob on the idle screen. Short and long break length are Settings.</li>
+<li>Music and timer run on their own. Leaving Study with hold does not stop the timer.</li>
+<li><b>Phase end:</b> the whole screen turns the colour of the next phase and flashes for 8 s, then stays solid. Any input dismisses it. Audio: a two-note chime mixed into the headphones, music ducked for 3 s. Setting "Break music: Pause" pauses music for breaks and resumes it for focus. Setting "Focus playlist" starts a chosen playlist when focus starts. With no speaker connected, the card says the chime was not heard.</li>
+<li>The timer keeps counting into the next phase right away, so a missed card loses no time.</li>
+</ul>
+</div>
+<div class="box">
+<h3>Why this is better than today</h3>
+<ul>
+<li>There is a real Back. Hold is always one level out, so you cannot get lost, and hold at the top of the crate returns to the turntable.</li>
+<li>NEXT / PREV never change screens now, so the "stuck on Now Playing" problem is gone.</li>
+<li>Browsing does not stop the music. Music only changes when you push a song.</li>
+<li>Shuffle is one action, with a large confirmation, and the mode stays visible as a badge.</li>
+<li>Every list shows one big centred item with a faint neighbour above and below. This fits a circle; the old rows clipped.</li>
+<li>The timer is visible on every screen, so it can run all day without a trip to its screen.</li>
+<li>Settings now has real content, and it holds the Pomodoro options.</li>
+</ul>
+</div>
+<div class="box">
+<h3>Weak points</h3>
+<ul>
+<li><b>Depth costs actions.</b> Reaching a tool from Now Playing is 5 to 7 actions. Switching song across playlists is 7. A list would not beat this for a nearby item, but it does for a far one.</li>
+<li>One item at a time is slower than a list when you only want to scan. Section jumps and fast spinning help, but the acceleration thresholds (110 ms gap, 4 then 12 per detent) are guesses until tried on the real encoder.</li>
+<li>Sides of 12 songs in a playlist are arbitrary (playlists are in folder order). Letters in All Songs are real, but only if All Songs is sorted by title.</li>
+<li>The tonearm moves only about 7 px per focus session. It is decoration; the numerals and lit bands carry the information.</li>
+<li>"Hold at the top of the crate goes to the turntable" is a small bend of the depth rule. Without it the crate has no exit.</li>
+<li>The Pomodoro cannot be started or paused from the turntable. It needs a trip into Study.</li>
+<li>Hold is 0.65 s. Hold-hold to leave Now Playing feels slow if you do it often.</li>
+</ul>
+</div>
+<div class="box">
+<h3>What it costs in firmware</h3>
+<ul>
+<li>Replace the 5-screen loop with a screen stack (level, parent, remembered position). Screens stay one-at-a-time, so the current memory model still works.</li>
+<li><b>New:</b> hold PREV (needs button hold detection like NEXT has). Optional: nothing needs turn-while-pushed.</li>
+<li>Turn acceleration: keep the time of the last few detents; about 20 lines.</li>
+<li>Section index per list: letters for All Songs (computed at scan, or from a sorted array), side number for playlists (index / 12).</li>
+<li>One thumbnail per playlist at a fixed 88 x 88 px, made when the SD card is scanned and cached on SD or in PSRAM (7 x 15 KB). Shown at native size, never scaled. The only scaled or rotated image stays the Now Playing art.</li>
+<li>Study screen: 8 arc widgets (lv_arc) plus one lv_line for the tonearm, updated once a second. No images.</li>
+<li>Timer logic runs in its own task, independent of the screen. The timer chip lives on lv_layer_top.</li>
+<li>Phase-end: a full-screen flat fill, toggled every 600 ms (about 25 ms per redraw). Chime: a short PCM clip mixed into the A2DP stream, with a gain ramp for ducking.</li>
+<li>NVS: focus length, short and long break, break-music, focus playlist, chime, screen-off.</li>
+<li>Long titles on Now Playing need a one-line scrolling label (LVGL has this). On the song card they wrap, so no scrolling.</li>
+<li>Fonts: Barlow Condensed at 14, 18, 26 and DM Mono at 12, 14, plus a digits-only 56 px Barlow. About 7 bitmap fonts.</li>
+</ul>
+</div>
+</div>
+</section>
+<pre id="testout"></pre>
+</div>
+
+<script>
+(()=>{
+'use strict';
+/* =====================================================================
+   DATA (all invented)
+   ===================================================================== */
+const C={ink:'#1b1713',ink2:'#2a241d',ink3:'#3a3228',kraft:'#c8ad80',kraftD:'#a68a5d',kraftL:'#dfcb9f',cream:'#f2e8d0',gold:'#d4a437',tomato:'#e0623a',sage:'#9bb27a',teal:'#6fb0b8',dim:'#a89878'};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const fmt=s=>{s=Math.max(0,Math.floor(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+function rng(seed){let s=seed>>>0;return()=>((s=(s*1664525+1013904223)>>>0)/4294967296)}
+function mix(a,b,t){const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));const x=p(a),y=p(b);return '#'+x.map((v,i)=>Math.round(v+(y[i]-v)*t).toString(16).padStart(2,'0')).join('')}
+
+const ADJ=['Midnight','Paper','Slow','Golden','Quiet','Neon','Salt','Velvet','Hollow','Amber','Distant','Winter','Copper','Silver','Borrowed','Fading','Electric','Lazy','Open','Pale'];
+const NOUN=['Highway','Moons','Harbor','Signals','Rooftops','Static','Orchard','Lanterns','Weather','Tides','Postcards','Embers','Mirrors','Cassettes','Rivers','Parade','Letters','Thunder','Daylight','Gardens'];
+const PLACE=['Lisbon','Duluth','Marrow Bay','Cedar Falls','the Coast','Nowhere in Particular','Eastgate'];
+const PAT=[(a,n)=>`${a} ${n}`,(a,n)=>`${n} After Dark`,(a,n)=>`Where the ${n} Go`,(a,n)=>`${a} ${n} (Reprise)`,(a,n)=>`Everything ${a}`,(a,n,p)=>`Letters to ${p}`,(a,n)=>`${n} for ${a} People`,(a,n)=>`${a} ${n} Again`];
+const ARTISTS=['The Velvet Ferries','Marlowe & Pike','Coral Harbor Orchestra','Dani Okonkwo-Reyes','Low Tide Choir','Halcyon Static','Wren Yamamoto','The Paper Lanterns','Sable Hartley','Mono Mountain','Juniper & the Salt Flats','The Hollowbrook Chamber Society & Friends','Odessa Vale','Tin Roof Revival'];
+const LONG=["The Lighthouse Keeper's Lament (Extended Dusk Mix)","Seventeen Ways to Leave a Quiet Town Before Sunrise","Paper Moons Over the Reservoir (Live at the Granary)","A Very Long Drive Home Through the Salt Flats at Night","Letters I Never Sent to the Man Who Fixed My Radio"];
+const STYLES=['sun','rings','waves','peaks','dots','grid'];
+const PALS=[['#e8b04a','#c9502f','#2d3e50','#f3e6c8'],['#7fa8a0','#1f3b3d','#f0d9a0','#d4764e'],['#c9d6a3','#3d4a2e','#e9a14a','#f4ecd8'],['#d9a7b0','#4a2c3b','#f2cf8a','#2a2230'],['#8fb0d8','#1d2b4a','#f4c26b','#eee5d0'],['#e5d3a1','#7a3b2a','#2f5b57','#f1b44c'],['#f0a35b','#3f2a47','#e6d6a8','#c24d4d']];
+
+function coverSVG(cv,size){
+  const p=PALS[cv.pal%PALS.length],s=cv.seed,r=rng(s*97+13);let g='';
+  switch(cv.style){
+    case 'sun':g=`<rect width="100" height="100" fill="${p[0]}"/><circle cx="50" cy="46" r="24" fill="${p[1]}"/><rect y="60" width="100" height="40" fill="${p[2]}"/>`+[0,1,2,3].map(k=>`<rect y="${64+k*8}" width="100" height="${2+k*0.6}" fill="${p[3]}"/>`).join('');break;
+    case 'rings':g=`<rect width="100" height="100" fill="${p[1]}"/>`+[46,37,28,19,10].map((rr,i)=>`<circle cx="50" cy="50" r="${rr}" fill="${[p[0],p[3],p[2],p[0],p[3]][i]}"/>`).join('');break;
+    case 'waves':g=`<rect width="100" height="100" fill="${p[3]}"/>`+[0,1,2,3].map(i=>`<path d="M0 ${34+i*16} Q 25 ${22+i*16+(s%3)*4} 50 ${34+i*16} T 100 ${34+i*16} V100 H0Z" fill="${[p[0],p[1],p[2],p[1]][i]}"/>`).join('');break;
+    case 'peaks':g=`<rect width="100" height="100" fill="${p[0]}"/><circle cx="${30+(s%4)*10}" cy="30" r="12" fill="${p[3]}"/><path d="M-5 100 L30 42 L58 100Z" fill="${p[1]}"/><path d="M30 100 L68 36 L108 100Z" fill="${p[2]}"/><path d="M-5 100 L-5 80 L100 80 L100 100Z" fill="${p[3]}" opacity=".35"/>`;break;
+    case 'dots':g=`<rect width="100" height="100" fill="${p[2]}"/>`+Array.from({length:25},(_,i)=>{const x=10+(i%5)*20,y=10+Math.floor(i/5)*20;return `<circle cx="${x}" cy="${y}" r="${5+((i*7+s)%4)*1.6}" fill="${p[(i+s)%4===2?3:(i+s)%4]}"/>`}).join('');break;
+    default:g=`<rect width="100" height="100" fill="${p[3]}"/>`+Array.from({length:9},(_,i)=>{const x=(i%3)*33.3,y=Math.floor(i/3)*33.3;return `<rect x="${x}" y="${y}" width="33.4" height="33.4" fill="${p[(i+s)%3]}"/><circle cx="${x+16.7}" cy="${y+16.7}" r="${6+(i%3)*3}" fill="${p[(i*2+s+1)%4]}"/>`}).join('');
+  }
+  return `<svg width="${size}" height="${size}" viewBox="0 0 100 100" style="display:block">${g}</svg>`;
+}
+
+const PLDEF=[
+  {name:'All Songs',all:true},
+  {name:'Night Drive',n:46,seed:11,long:[[16,0]],cv:{style:'sun',pal:1}},
+  {name:'Rainy Sundays',n:22,seed:23,long:[[5,2]],cv:{style:'waves',pal:4}},
+  {name:'Deep Work',n:28,seed:37,long:[[11,4]],cv:{style:'rings',pal:2}},
+  {name:'Workout',n:31,seed:41,long:[],cv:{style:'dots',pal:6}},
+  {name:'Road Trip Classics',n:52,seed:53,long:[[9,3],[30,1]],cv:{style:'peaks',pal:5}},
+  {name:'Sunday Brunch',n:20,seed:67,long:[],cv:{style:'grid',pal:3}}
+];
+const used=new Set();
+const PL=PLDEF.map((d,pi)=>{
+  if(d.all)return {name:d.name,all:true,songs:[],cv:{style:'dots',pal:0,seed:5}};
+  const r=rng(d.seed),songs=[];
+  const longMap={};(d.long||[]).forEach(([i,k])=>longMap[i]=k);
+  const albums=[0,1,2,3].map(k=>({style:k===0?d.cv.style:STYLES[(STYLES.indexOf(d.cv.style)+k)%6],pal:(d.cv.pal+k)%PALS.length,seed:d.seed+k}));
+  while(songs.length<d.n){
+    const i=songs.length;let t;
+    if(i in longMap)t=LONG[longMap[i]];
+    else{let tries=0;do{t=PAT[Math.floor(r()*PAT.length)](ADJ[Math.floor(r()*ADJ.length)],NOUN[Math.floor(r()*NOUN.length)],PLACE[Math.floor(r()*PLACE.length)]);tries++}while(used.has(t)&&tries<40);if(used.has(t))t+=' II'}
+    used.add(t);
+    const cv=albums[Math.floor(i/6)%4];
+    songs.push({t,a:ARTISTS[Math.floor(r()*ARTISTS.length)],d:150+Math.floor(r()*170),pl:pi,cv,cvk:`${cv.style}-${cv.pal}-${cv.seed}`});
+  }
+  return {name:d.name,songs,cv:Object.assign({seed:d.seed},d.cv)};
+});
+(function buildAll(){
+  const all=[].concat(...PL.slice(1).map(p=>p.songs));
+  const key=s=>s.t.toLowerCase();
+  all.sort((a,b)=>key(a)<key(b)?-1:key(a)>key(b)?1:0);
+  PL[0].songs=all;
+})();
+const letterOf=t=>{const c=t[0].toUpperCase();return c>='A'&&c<='Z'?c:'#'};
+function recStarts(pi){ // item indexes where a section starts (item 0 = top card)
+  const pl=PL[pi],s=[0];
+  if(pl.all){let last='';pl.songs.forEach((x,i)=>{const L=letterOf(x.t);if(L!==last){s.push(i+1);last=L}})}
+  else for(let i=0;i<pl.songs.length;i+=12)s.push(i+1);
+  return s;
+}
+function secOf(pi,idx){ // label of section for an item
+  if(idx===0)return 'TOP';
+  const pl=PL[pi],i=idx-1;
+  return pl.all?letterOf(pl.songs[i].t):'SIDE '+'ABCDEFGH'[Math.floor(i/12)];
+}
+
+const DEVICES=[
+  {id:0,name:'Aria Buds Pro',kind:'phones',state:'conn',rssi:4},
+  {id:1,name:'Pebble Speaker',kind:'speaker',state:'pair',rssi:3},
+  {id:2,name:"Wren's Headphones",kind:'phones',state:'pair',rssi:2},
+  {id:3,name:'Corolla Hands-Free',kind:'car',state:'away',rssi:0},
+  {id:4,name:'Desk Bar 2',kind:'bar',state:'new',rssi:3}
+];
+const SETTINGS=[
+  {id:'short',sec:'STUDY',name:'Short break',opts:['3 min','5 min','10 min'],v:1},
+  {id:'long',sec:'STUDY',name:'Long break',opts:['10 min','15 min','20 min','30 min'],v:1},
+  {id:'bmusic',sec:'STUDY',name:'Break music',opts:['Keep playing','Pause'],v:0},
+  {id:'fpl',sec:'STUDY',name:'Focus playlist',opts:['None'].concat(PL.map(p=>p.name)),v:0},
+  {id:'chime',sec:'STUDY',name:'Phase chime',opts:['On','Off'],v:0},
+  {id:'sleep',sec:'DEVICE',name:'Screen off',opts:['30 s','1 min','5 min','Never'],v:1},
+  {id:'about',sec:'DEVICE',name:'About',info:true,v:0}
+];
+const MODES=[['NORMAL','arrow'],['SHUFFLE','shuffle'],['REPEAT ALL','repeat'],['REPEAT ONE','repeat1']];
+const PHASE_COL={focus:C.tomato,short:C.sage,long:C.teal};
+
+/* =====================================================================
+   ICONS + SVG helpers
+   ===================================================================== */
+const IC={
+ bt:'<path d="M7 7l10 10-5 5V2l5 5L7 17"/>',
+ shuffle:'<path d="M3 7h4l10 10h4M3 17h4l2.5-2.5M14.5 9.5L17 7h4M18 4l3 3-3 3M18 14l3 3-3 3"/>',
+ repeat:'<path d="M4 11V9a3 3 0 0 1 3-3h12M16 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3"/>',
+ repeat1:'<path d="M4 11V9a3 3 0 0 1 3-3h12M16 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3M11 10.5l1.5-1v6"/>',
+ arrow:'<path d="M4 12h15M13 6l6 6-6 6"/>',
+ pause:'<rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/>',
+ play:'<path d="M7 4.5v15l12-7.5z" fill="currentColor"/>',
+ phones:'<path d="M4 16v-4a8 8 0 0 1 16 0v4"/><rect x="3" y="14" width="5" height="7" rx="1.5"/><rect x="16" y="14" width="5" height="7" rx="1.5"/>',
+ speaker:'<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><circle cx="12" cy="15" r="3.5"/><circle cx="12" cy="7" r="1.3"/>',
+ car:'<path d="M3 16l1.8-6.5A2 2 0 0 1 6.7 8h10.6a2 2 0 0 1 1.9 1.5L21 16v3h-3v-2H6v2H3z"/><path d="M6 13h12"/>',
+ bar:'<rect x="2" y="8" width="20" height="8" rx="2"/><circle cx="7" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="17" cy="12" r="1.4"/>',
+ sliders:'<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2.2" fill="#2a241d"/><circle cx="15" cy="12" r="2.2" fill="#2a241d"/><circle cx="8" cy="17" r="2.2" fill="#2a241d"/>',
+ chevL:'<path d="M15 5l-7 7 7 7"/>',chevR:'<path d="M9 5l7 7-7 7"/>',
+ battery:'<rect x="2" y="7" width="17" height="10" rx="2"/><path d="M21 10v4"/>',
+ slash:'<path d="M3 3l18 18"/>'
+};
+const ico=(n,s=20,col='currentColor',sw=2)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" style="color:${col};display:block">${IC[n]}</svg>`;
+const abs=(x,y,inner,extra='')=>`<div class="a" style="left:${x}px;top:${y}px;${extra}">${inner}</div>`;
+const ctr=(y,cls,txt,w=200,extra='')=>`<div class="a ${cls}" style="left:${120-w/2}px;top:${y}px;width:${w}px;text-align:center;${extra}">${txt}</div>`;
+const box=(x,y,w,h,bg,r=0,extra='')=>`<div class="a" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;background:${bg};border-radius:${r}px;${extra}"></div>`;
+const svgL=(inner,vb='0 0 240 240')=>`<svg class="a" style="left:0;top:0" width="240" height="240" viewBox="${vb}">${inner}</svg>`;
+function arc(cx,cy,r,a0,a1){ // angles in degrees, 0 = 12 o'clock, clockwise
+  if(a1-a0>=359.9)a1=a0+359.9;
+  const p=a=>{const t=(a-90)*Math.PI/180;return [cx+r*Math.cos(t),cy+r*Math.sin(t)]};
+  const [x0,y0]=p(a0),[x1,y1]=p(a1);
+  return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 ${(a1-a0)>180?1:0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+}
+const stroke=(d,col,w,cap='round')=>`<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="${cap}"/>`;
+
+/* =====================================================================
+   STATE
+   ===================================================================== */
+function makeState(){
+  return {
+    screen:'now',
+    shelf:{idx:1},
+    rec:{pl:1,idx:1},
+    bt:{devices:DEVICES.map(d=>({...d})),idx:0,connecting:null},
+    set:{idx:0,editing:false,v:SETTINGS.map(s=>s.v)},
+    play:{pl:1,queue:PL[1].songs,qi:4,playing:true,pos:102,mode:0,vol:55,pausedByTimer:false},
+    timer:{state:'idle',phase:'focus',session:1,rem:1500,focusMin:25,menu:0},
+    ui:{volUntil:0,toast:null,scrubUntil:0,alert:null,lastTurn:0,streak:0,lastDir:0},
+    speed60:false,dropped:null
+  };
+}
+let S=makeState();
+let EVLOG=[];
+function logEv(m){EVLOG.unshift(m);EVLOG=EVLOG.slice(0,7);const e=document.getElementById('evlog');if(e)e.innerHTML=EVLOG.map(esc).join('<br>')}
+const curSong=st=>st.play.queue[st.play.qi];
+const connIdx=st=>st.bt.devices.findIndex(d=>d.state==='conn');
+const setOpt=(st,id)=>{const i=SETTINGS.findIndex(s=>s.id===id);return SETTINGS[i].opts[st.set.v[i]]};
+const breakMin=(st,w)=>parseInt(setOpt(st,w==='short'?'short':'long'),10);
+const phaseTotal=(st,ph)=>(ph==='focus'?st.timer.focusMin:breakMin(st,ph))*60;
+const shelfItems=()=>PL.map((p,i)=>({kind:'pl',i})).concat([{kind:'study'},{kind:'bt'},{kind:'set'}]);
+const btGroup=d=>d.state==='conn'?'CONNECTED':d.state==='new'?'NEW':'PAIRED';
+function btStarts(st){const s=[];st.bt.devices.forEach((d,i)=>{if(i===0||btGroup(d)!==btGroup(st.bt.devices[i-1]))s.push(i)});return s}
+function sortBT(st){
+  const id=st.bt.devices[st.bt.idx]&&st.bt.devices[st.bt.idx].id,rank={conn:0,pair:1,away:2,new:3};
+  st.bt.devices.sort((a,b)=>rank[a.state]-rank[b.state]||a.id-b.id);
+  st.bt.idx=Math.max(0,st.bt.devices.findIndex(d=>d.id===id));
+}
+const setStarts=()=>{const s=[];SETTINGS.forEach((x,i)=>{if(i===0||x.sec!==SETTINGS[i-1].sec)s.push(i)});return s};
+
+function jumpTo(starts,idx,dir,wrap){
+  if(dir>0){const n=starts.find(s=>s>idx);return n!==undefined?n:(wrap?starts[0]:idx)}
+  let cur=0;for(const s of starts)if(s<=idx)cur=s;
+  if(cur<idx)return cur;
+  const p=starts.filter(s=>s<cur);
+  return p.length?p[p.length-1]:(wrap?starts[starts.length-1]:idx);
+}
+
+/* =====================================================================
+   RENDER
+   ===================================================================== */
+function timerChip(st){
+  const t=st.timer;if(t.state==='idle')return '';
+  const col=PHASE_COL[t.phase],paused=t.state==='pause';
+  const word=paused?'PAUSED':(t.phase==='focus'?'FOCUS':'BREAK');
+  return box(66,205,108,19,paused?'#6b5d46':col,10)+
+    abs(66,206,`<div class="t14m inkc" style="width:108px;text-align:center">${word} ${fmt(t.rem)}</div>`);
+}
+function volRing(st){
+  const v=st.play.vol/100;
+  return svgL(stroke(arc(120,120,112,225,495),C.ink3,6)+stroke(arc(120,120,112,225,225+Math.max(0.5,270*v)),C.cream,6));
+}
+const volVisible=st=>Date.now()<st.ui.volUntil;
+function toastOverlay(st){
+  const t=st.ui.toast;if(!t||Date.now()>=t.until)return '';
+  return box(26,64,188,56,'rgba(27,23,19,.96)',14,'box-shadow:0 0 0 2px #d4a437')+
+    abs(44,78,ico(t.icon,28,C.gold,2))+
+    abs(80,76,`<div class="t26 cr" style="width:126px">${esc(t.text)}</div>`);
+}
+
+function renderNow(st){
+  const p=st.play,s=curSong(st),conn=connIdx(st)>=0,eff=p.playing&&conn;
+  const pct=clamp(p.pos/s.d,0,1);let h='';
+  const dim=!conn?.3:(!p.playing?.6:1);
+  h+=`<div class="a artwrap ${eff?'spin':''}" data-key="${s.cvk}" style="left:16px;top:16px;width:208px;height:208px;border-radius:50%;background:#0b0907;padding:4px;opacity:${dim}">
+      <div style="border-radius:50%;overflow:hidden;width:200px;height:200px">${coverSVG(s.cv,200)}</div>
+      <div class="a" style="left:98px;top:98px;width:12px;height:12px;border-radius:50%;background:#1b1713;border:2px solid #f2e8d0"></div></div>`;
+  if(volVisible(st))h+=volRing(st);
+  else h+=svgL(stroke(arc(120,120,112,0,359.9),C.ink3,4)+(pct>0.002?stroke(arc(120,120,112,0,Math.max(1,pct*359.9)),C.gold,4):''));
+  // badges
+  const bd=[conn?['bt',C.cream]:['btoff',C.dim]];
+  if(p.mode)bd.push([MODES[p.mode][1],C.gold]);
+  const tot=bd.length*26+(bd.length-1)*6;let bx=120-tot/2;
+  bd.forEach(b=>{
+    h+=box(bx,24,26,26,'rgba(27,23,19,.92)',13);
+    h+=abs(bx+5,29,b[0]==='btoff'?`<div style="position:relative">${ico('bt',16,b[1],2.2)}<div style="position:absolute;left:-2px;top:-2px">${ico('slash',20,C.tomato,2.4)}</div></div>`:ico(b[0],16,b[1],2.2));
+    bx+=32;
+  });
+  if(!conn){
+    h+=box(34,66,172,104,'rgba(27,23,19,.95)',16,'box-shadow:0 0 0 2px #6fb0b8')+
+      abs(106,74,ico('bt',28,C.teal,2))+
+      ctr(106,'t18 cr','Waiting for speaker',160)+
+      ctr(130,'t14 dimc','Music resumes on connect',156)+
+      box(40,148,160,18,C.gold,9)+ctr(149,'t14m inkc','PUSH: CHOOSE ONE',160);
+  }else{
+    if(!p.playing)h+=box(98,70,44,44,'rgba(27,23,19,.9)',22)+abs(108,80,ico('pause',24,C.cream));
+    h+=box(30,138,180,48,'rgba(27,23,19,.9)',12);
+    if(volVisible(st))h+=ctr(146,'t26 cr',`VOL <span class="gold">${p.vol}</span>`,180);
+    else h+=ctr(140,'t18 cr c1',esc(s.t),164)+ctr(163,'t14m kl',`${fmt(p.pos)} / ${fmt(s.d)}`,164);
+  }
+  h+=timerChip(st)+toastOverlay(st);
+  return h;
+}
+
+function sleeveCover(cv,x,y,s){return abs(x,y,coverSVG(cv,s),`box-shadow:0 0 0 1px rgba(0,0,0,.4)`)}
+function renderShelf(st){
+  const items=shelfItems(),n=items.length,idx=st.shelf.idx,it=items[idx];
+  const prev=items[(idx-1+n)%n],next=items[(idx+1)%n];let h='';
+  const colr=x=>x.kind==='pl'?['#c8ad80','#bd9f70','#d1b88c','#b59869','#c4a676','#cbb283','#b8a075'][x.i%7]:'#2f2820';
+  const sec=it.kind==='pl'?'MUSIC':'TOOLS';
+  h+=ctr(14,'t12 dimc',`CRATE &middot; ${idx+1}/${n}`,160);
+  h+=box(40,64,50,94,mix(colr(prev),C.ink,.45),5,'box-shadow:inset 0 0 0 1px rgba(0,0,0,.4)');
+  h+=box(150,64,50,94,mix(colr(next),C.ink,.45),5,'box-shadow:inset 0 0 0 1px rgba(0,0,0,.4)');
+  // divider tab
+  h+=box(62,30,58,17,C.kraftL,4)+ctr(32,'t12 inkc',sec,58,'left:62px;');
+  h+=box(60,46,120,114,colr(it),5,'box-shadow:0 0 0 1px rgba(0,0,0,.5)'+(it.kind==='pl'?'':';box-shadow:0 0 0 2px #d4a437'));
+  let name,meta;
+  if(it.kind==='pl'){
+    const pl=PL[it.i];name=pl.name;meta=`${pl.songs.length} songs`;
+    h+=sleeveCover(pl.cv,76,58,88);
+    if(st.play.pl===it.i)h+=box(158,50,22,22,C.gold,11,'box-shadow:0 0 0 2px #1b1713')+abs(163,55,ico('play',12,C.ink));
+  }else if(it.kind==='study'){
+    const t=st.timer;name='Study';
+    meta=t.state==='idle'?`${t.focusMin} / ${breakMin(st,'short')} / ${breakMin(st,'long')} min`:`${t.phase==='focus'?'Focus':'Break'} ${fmt(t.rem)} &middot; ${t.session} of 4`;
+    h+=`<svg class="a" style="left:76px;top:58px" width="88" height="88" viewBox="-44 -44 88 88"><g transform="scale(.4)">${studyRecord(st,true)}</g></svg>`;
+  }else if(it.kind==='bt'){
+    const ci=connIdx(st);name='Bluetooth';meta=ci>=0?esc(st.bt.devices[ci].name):'No speaker';
+    h+=abs(88,70,ico('bt',64,C.gold,1.6));
+  }else{
+    name='Settings';meta=`${SETTINGS.length} options`;
+    h+=abs(88,70,ico('sliders',64,C.gold,1.6));
+  }
+  h+=ctr(164,'t18 cr c1',esc(name),190)+ctr(184,'t14 dimc c1',meta,176);
+  h+=timerChip(st)+toastOverlay(st);
+  return h;
+}
+
+function renderTracks(st){
+  const pl=PL[st.rec.pl],songs=pl.songs,N=songs.length+1,idx=st.rec.idx;
+  const sc=Date.now()<st.ui.scrubUntil;let h='';
+  const song=idx>0?songs[idx-1]:null;
+  const cs=curSong(st),isCur=song&&st.play.pl===st.rec.pl&&cs===song;
+  const sec=secOf(st.rec.pl,idx);
+  // right-hand position arc
+  const f=N>1?idx/(N-1):0;
+  h+=svgL(stroke(arc(120,120,113,52,128),C.ink3,4)+stroke(arc(120,120,113,52+f*(76-10),52+f*(76-10)+10),sc?C.cream:C.gold,4));
+  h+=ctr(14,'t12 dimc c1',esc(pl.name),150);
+  if(sc){
+    const big=idx===0?'':(pl.all?sec:sec.replace('SIDE ',''));
+    h+=ctr(34,'t12 gold',idx===0?'TOP':(pl.all?'LETTER':'SIDE'),100);
+    h+=idx===0?abs(96,54,ico('shuffle',48,C.gold,2)):ctr(48,'t56 gold',big,140);
+    h+=ctr(118,'t14m cr',idx===0?'SHUFFLE RECORD':`${idx} / ${songs.length}`,170);
+    h+=ctr(146,'t18 kl c1',idx===0?'Push to play at random':esc(song.t),170);
+    h+=ctr(170,'t12 dimc',idx===0?'':'NEXT/PREV: JUMP',170);
+    return h+timerChip(st);
+  }
+  const pt=idx-1<0?'':idx-1===0?'Shuffle this record':songs[idx-2].t;
+  const nt=idx+1<N?songs[idx].t:'';
+  h+=ctr(34,'t14 dimc c1',esc(pt),150);
+  h+=box(78,56,84,1,C.ink3)+box(78,180,84,1,C.ink3);
+  if(idx===0){
+    h+=ctr(64,'t12 dimc','TOP OF THE RECORD',180);
+    h+=abs(100,78,ico('shuffle',40,C.gold,2));
+    h+=ctr(122,'t26 cr','Shuffle record',180);
+    h+=ctr(156,'t14 kl','Push: play in random order',180);
+  }else{
+    h+=ctr(62,'t12 kl',`<span class="gold">${sec}</span> &middot; ${isCur?'<span class="gold">PLAYING</span>':idx+'/'+songs.length}`,180);
+    const big=song.t.length<=30;
+    h+=`<div class="a" style="left:36px;top:78px;width:168px;height:84px;display:flex;align-items:center;justify-content:center;text-align:center"><div class="${big?'t26 c3':'t18 c4'} cr" style="width:168px">${esc(song.t)}</div></div>`;
+    h+=ctr(164,'t14 kl c1',esc(song.a),168);
+  }
+  h+=ctr(184,'t14 dimc c1',nt?esc(nt):'END OF RECORD',150,nt?'':'font-family:var(--mono);font-size:12px;letter-spacing:.08em');
+  h+=timerChip(st)+toastOverlay(st);
+  return h;
+}
+
+function signalBars(x,y,n,col){
+  let h='';for(let i=0;i<4;i++){const hh=6+i*4;h+=box(x+i*6,y+14-hh,4,hh,i<n?col:C.ink3,1)}
+  return h;
+}
+function renderBT(st){
+  const devs=st.bt.devices,n=devs.length,idx=st.bt.idx,d=devs[idx],cn=st.bt.connecting;let h='';
+  const busy=cn&&cn.id===d.id;
+  const scol=busy?C.gold:d.state==='conn'?C.sage:d.state==='new'?C.gold:d.state==='away'?C.dim:C.kraftL;
+  const sname=busy?'CONNECTING...':d.state==='conn'?'CONNECTED':d.state==='new'?'NEW &middot; NEARBY':d.state==='away'?'OUT OF RANGE':'PAIRED &middot; IN RANGE';
+  const act=busy?'PLEASE WAIT':d.state==='conn'?'PUSH: DISCONNECT':d.state==='away'?'PUSH: TRY ANYWAY':'PUSH: CONNECT';
+  const f=n>1?idx/(n-1):0;
+  h+=svgL(stroke(arc(120,120,113,52,128),C.ink3,4)+stroke(arc(120,120,113,52+f*(76-10),52+f*(76-10)+10),C.gold,4));
+  h+=ctr(14,'t12 dimc',`BLUETOOTH &middot; ${idx+1}/${n}`,160);
+  h+=ctr(34,'t14 dimc c1',idx>0?esc(devs[idx-1].name):'',150);
+  h+=box(96,54,48,48,C.ink2,24,`box-shadow:0 0 0 2px ${scol}`)+abs(108,66,ico(d.kind,24,scol,1.8));
+  h+=signalBars(152,70,d.rssi,scol);
+  h+=`<div class="a" style="left:34px;top:108px;width:172px;height:60px;display:flex;align-items:center;justify-content:center;text-align:center"><div class="t26 cr c2" style="width:172px">${esc(d.name)}</div></div>`;
+  h+=ctr(160,'t14m',sname,176,`color:${scol}`);
+  h+=box(48,182,144,20,busy?C.ink3:C.gold,10)+ctr(184,'t14m '+(busy?'cr':'inkc'),act,144);
+  h+=timerChip(st).replace(/top:205px/,'top:209px').replace(/top:206px/,'top:210px')+toastOverlay(st);
+  return h;
+}
+
+function renderSettings(st){
+  const n=SETTINGS.length,idx=st.set.idx,s=SETTINGS[idx],ed=st.set.editing;let h='';
+  const f=n>1?idx/(n-1):0;
+  h+=svgL(stroke(arc(120,120,113,52,128),C.ink3,4)+stroke(arc(120,120,113,52+f*(76-10),52+f*(76-10)+10),C.gold,4));
+  h+=ctr(14,'t12 dimc',`SETTINGS &middot; ${idx+1}/${n}`,160);
+  h+=box(80,32,80,16,C.kraftL,4)+ctr(33,'t12 inkc',s.sec,80);
+  h+=ctr(58,'t14 dimc c1',idx>0?esc(SETTINGS[idx-1].name):'',150);
+  if(s.info){
+    h+=ctr(84,'t18 kl',esc(s.name),170);
+    h+=abs(80,114,ico('battery',28,C.sage,2))+abs(116,110,'<div class="t26 cr">82%</div>');
+    h+=ctr(150,'t14m kl','FIRMWARE 0.9.0',170)+ctr(170,'t12 dimc','CRATE UI MOCK',170);
+  }else{
+    h+=ctr(84,'t18 kl',esc(s.name),170);
+    h+=`<div class="a" style="left:40px;top:108px;width:160px;height:50px;display:flex;align-items:center;justify-content:center;text-align:center"><div class="t26 ${ed?'gold':'cr'} c2" style="width:160px">${esc(s.opts[st.set.v[idx]])}</div></div>`;
+    if(ed)h+=abs(32,120,ico('chevL',24,C.gold,2.4))+abs(184,120,ico('chevR',24,C.gold,2.4));
+    h+=box(36,176,168,20,ed?C.gold:C.ink3,10)+ctr(178,'t14m '+(ed?'inkc':'cr'),ed?'TURN &middot; PUSH: SAVE':'PUSH: CHANGE',168);
+  }
+  h+=ctr(198,'t14 dimc c1',idx<n-1&&!ed?'':'',140);
+  h+=timerChip(st).replace(/top:205px/,'top:209px').replace(/top:206px/,'top:210px')+toastOverlay(st);
+  return h;
+}
+
+/* ---- study record ---- */
+const BANDW=[4,1.5,4,1.5,4,1.5,4,3],BSUM=BANDW.reduce((a,b)=>a+b,0),RO=108,RI=72,UNIT=(RO-RI)/BSUM;
+function bandSpan(i){let o=RO;for(let k=0;k<i;k++)o-=BANDW[k]*UNIT;return [o,o-BANDW[i]*UNIT]}
+const bandCol=i=>i===7?C.teal:i%2===0?C.tomato:C.sage;
+const curBand=t=>t.phase==='focus'?(t.session-1)*2:t.phase==='short'?(t.session-1)*2+1:7;
+function armPoint(r){
+  const a0=-42*Math.PI/180,P=[112*Math.cos(a0),112*Math.sin(a0)],L=80,d=112;
+  const a=(d*d+L*L-r*r)/(2*d),hh=Math.sqrt(Math.max(0,L*L-a*a));
+  const ux=-P[0]/d,uy=-P[1]/d,px=-uy,py=ux,m=[P[0]+a*ux,P[1]+a*uy];
+  const s1=[m[0]+hh*px,m[1]+hh*py],s2=[m[0]-hh*px,m[1]-hh*py];
+  return {P,N:s1[1]<s2[1]?s1:s2};
+}
+function studyRecord(st,mini){
+  const t=st.timer,idle=t.state==='idle',paused=t.state==='pause';
+  const cb=curBand(t),total=phaseTotal(st,t.phase),frac=idle?0:clamp(1-t.rem/total,0,1);
+  let g=`<circle r="110" fill="#0e0b08"/>`;
+  for(let i=0;i<8;i++){
+    const [o,inn]=bandSpan(i),mid=(o+inn)/2,w=o-inn,focus=i%2===0&&i<7;
+    const lit=!idle&&i<cb;
+    g+=`<circle r="${mid.toFixed(2)}" fill="none" stroke="${lit?bandCol(i):(focus||i===7?'#2e261e':'#1f1913')}" stroke-width="${w.toFixed(2)}"/>`;
+    if(!idle&&i===cb&&frac>0){
+      const nr=o-w*frac,m2=(o+nr)/2;
+      g+=`<circle r="${m2.toFixed(2)}" fill="none" stroke="${bandCol(i)}" stroke-width="${(o-nr).toFixed(2)}"/>`;
+    }
+  }
+  const col=idle?C.kraftD:PHASE_COL[t.phase];
+  g+=`<circle r="70" fill="${C.kraft}"/><circle r="68.5" fill="none" stroke="${col}" stroke-width="3"/>`;
+  // tonearm
+  let nr;if(idle)nr=116;else{const [o,inn]=bandSpan(cb);nr=o-(o-inn)*frac}
+  const ap=armPoint(nr);let N=ap.N;const P=ap.P;
+  const lift=idle||paused;
+  if(lift){const ang=14*Math.PI/180,dx=N[0]-P[0],dy=N[1]-P[1];N=[P[0]+dx*Math.cos(ang)-dy*Math.sin(ang),P[1]+dx*Math.sin(ang)+dy*Math.cos(ang)]}
+  g+=`<g opacity="${lift?.7:1}"><line x1="${P[0].toFixed(1)}" y1="${P[1].toFixed(1)}" x2="${N[0].toFixed(1)}" y2="${N[1].toFixed(1)}" stroke="${C.gold}" stroke-width="5" stroke-linecap="round"/><circle cx="${N[0].toFixed(1)}" cy="${N[1].toFixed(1)}" r="4.5" fill="${C.cream}" stroke="#1b1713" stroke-width="1.5"/><circle cx="${P[0].toFixed(1)}" cy="${P[1].toFixed(1)}" r="9" fill="${C.gold}"/><circle cx="${P[0].toFixed(1)}" cy="${P[1].toFixed(1)}" r="3" fill="#1b1713"/></g>`;
+  return g;
+}
+function renderStudy(st){
+  const t=st.timer,idle=t.state==='idle',paused=t.state==='pause';let h='';
+  h+=`<svg class="a" style="left:0;top:0" width="240" height="240" viewBox="-120 -120 240 240">${studyRecord(st,false)}</svg>`;
+  const word=paused?'PAUSED':idle?'FOCUS':t.phase==='focus'?`FOCUS ${t.session}/4`:t.phase==='short'?`BREAK ${t.session}/4`:'LONG BREAK';
+  h+=ctr(76,'t14m inkc',word,104);
+  h+=ctr(94,'t56 inkc',fmt(t.rem),124,paused?'opacity:.5':'');
+  // pips
+  const done=idle?0:t.phase==='focus'?t.session-1:t.phase==='short'?t.session:4;
+  let pips='';
+  for(let k=0;k<4;k++){
+    const cx=120-24+k*16,isCur=!idle&&t.phase==='focus'&&k===t.session-1;
+    pips+=`<circle cx="${cx}" cy="162" r="4.5" fill="${k<done?'#b8431f':'none'}" stroke="${k<done||isCur?'#b8431f':'#8f764d'}" stroke-width="${isCur?2.6:1.6}"/>`;
+  }
+  h+=svgL(pips);
+  if(idle)h+=abs(22,108,ico('chevL',24,C.gold,2.6))+abs(194,108,ico('chevR',24,C.gold,2.6));
+  // bottom pill
+  const song=curSong(st);
+  if(volVisible(st)&&!paused){
+    h+=box(46,178,148,28,'rgba(27,23,19,.95)',14,'box-shadow:0 0 0 2px #cream')+ctr(180,'t18 cr',`VOL <span class="gold">${st.play.vol}</span>`,148);
+    h+=svgL(stroke(arc(120,120,112,225,495),C.ink3,6)+stroke(arc(120,120,112,225,225+Math.max(.5,270*st.play.vol/100)),C.cream,6));
+  }else if(idle){
+    h+=box(44,178,152,28,C.gold,14)+ctr(184,'t14m inkc','PUSH TO START',152);
+  }else if(paused){
+    const opts=['RESUME','SKIP PHASE','END'];
+    h+=box(34,176,172,30,'rgba(27,23,19,.96)',15,'box-shadow:0 0 0 2px #d4a437')+abs(42,181,ico('chevL',20,C.gold,2.6))+abs(178,181,ico('chevR',20,C.gold,2.6))+ctr(181,'t18 gold',opts[t.menu],120);
+    let dots='';for(let k=0;k<3;k++)dots+=`<circle cx="${112+k*8}" cy="212" r="2.4" fill="${k===t.menu?C.gold:C.ink3}"/>`;
+    h+=svgL(dots);
+  }else{
+    const conn=connIdx(st)>=0;
+    h+=box(40,178,160,28,'rgba(27,23,19,.92)',14)+abs(50,184,ico(st.play.playing&&conn?'play':'pause',16,C.kraftL,2))+
+      `<div class="a t14 kl c1" style="left:74px;top:184px;width:116px">${esc(song.t)}</div>`;
+  }
+  h+=toastOverlay(st);
+  return h;
+}
+
+function renderAlert(st){
+  const a=st.ui.alert,el=Date.now()-a.at;
+  const on=a.static?!a.off:(el>8000||Math.floor(el/600)%2===0);
+  const col=a.to==='done'?C.gold:PHASE_COL[a.to];
+  const bg=on?col:C.ink,fg=on?C.ink:col;
+  let h=box(0,0,240,240,bg);
+  const head=a.from==='focus'?`SESSION ${a.session} DONE`:a.to==='done'?'ALL 4 SESSIONS DONE':'BREAK OVER';
+  h+=ctr(26,'t14m',head,190,`color:${fg}`);
+  if(a.to==='long')h+=ctr(46,'t56',`LONG<br>BREAK`,200,`color:${fg};line-height:54px`);
+  else if(a.to==='done')h+=ctr(54,'t56','NICE',200,`color:${fg}`)+ctr(116,'t26','Cycle complete',200,`color:${fg}`);
+  else h+=ctr(70,'t56',a.to==='short'?'BREAK':'FOCUS',200,`color:${fg}`);
+  if(a.to!=='done')h+=ctr(a.to==='long'?152:132,'t26',`${a.min} min`,200,`color:${fg}`);
+  const noSpk=connIdx(st)<0;
+  h+=ctr(noSpk?174:190,'t14m',noSpk?'NO SPEAKER: NO CHIME':'PRESS ANY BUTTON',210,`color:${fg}`);
+  if(noSpk)h+=ctr(192,'t14m','PRESS ANY BUTTON',210,`color:${fg}`);
+  return h;
+}
+
+function view(st){
+  if(st.ui.alert)return renderAlert(st);
+  switch(st.screen){
+    case 'shelf':return renderShelf(st);
+    case 'tracks':return renderTracks(st);
+    case 'study':return renderStudy(st);
+    case 'bt':return renderBT(st);
+    case 'settings':return renderSettings(st);
+    default:return renderNow(st);
+  }
+}
+
+/* =====================================================================
+   BEHAVIOUR
+   ===================================================================== */
+function goScreen(st,name){st.screen=name;st.ui.scrubUntil=0;st.ui.volUntil=0;st.set.editing=false}
+function startPlaylist(st,pl,si){const p=st.play;p.pl=pl;p.queue=PL[pl].songs;p.qi=si;p.pos=0;p.playing=true;p.pausedByTimer=false}
+function locateCur(st,pl){const p=st.play;return p.pl===pl?p.qi+1:1}
+function toast(st,text,icon,ms=1400){st.ui.toast={text,icon,until:Date.now()+ms}}
+function advance(st,dir,auto){
+  const p=st.play,N=p.queue.length;p.pos=0;
+  if(p.mode===3&&auto)return;
+  if(p.mode===1&&dir>0){let q;do{q=Math.floor(Math.random()*N)}while(N>1&&q===p.qi);p.qi=q;return}
+  if(auto&&p.mode===0&&p.qi===N-1){p.playing=false;p.qi=0;return}
+  p.qi=(p.qi+dir+N)%N;
+}
+function cycleMode(st){
+  const p=st.play;p.mode=(p.mode+1)%4;
+  toast(st,MODES[p.mode][0],MODES[p.mode][1]);
+  logEv(`Play mode: ${MODES[p.mode][0]}`);
+}
+function applyPhaseMusic(st,to,starting){
+  const p=st.play,bm=st.set.v[2]===1;
+  if(to!=='focus'&&bm&&p.playing){p.playing=false;p.pausedByTimer=true;logEv('Music paused for the break')}
+  if(to==='focus'){
+    if(bm&&p.pausedByTimer){p.playing=true;p.pausedByTimer=false;logEv('Music resumed for focus')}
+    const fp=st.set.v[3];
+    if(fp>0&&(starting||true)&&p.pl!==fp-1){startPlaylist(st,fp-1,0);logEv(`Focus playlist started: ${PL[fp-1].name}`)}
+  }
+}
+function startTimer(st){
+  const t=st.timer;t.state='run';t.phase='focus';t.session=1;t.rem=t.focusMin*60;t.menu=0;
+  logEv('Study started: focus 1 of 4');applyPhaseMusic(st,'focus',true);
+}
+function resetTimer(st){const t=st.timer;t.state='idle';t.phase='focus';t.session=1;t.rem=t.focusMin*60;t.menu=0}
+function advancePhase(st,withAlert){
+  const t=st.timer,from=t.phase,ses=t.session;let to;
+  if(from==='focus')to=ses<4?'short':'long';
+  else if(from==='short')to='focus';
+  else to='done';
+  let min=0;
+  if(to==='done'){resetTimer(st)}
+  else{if(to==='focus')t.session++;t.phase=to;t.rem=phaseTotal(st,to);min=t.rem/60}
+  if(withAlert){
+    st.ui.alert={from,to,session:ses,min,at:Date.now()};
+    const spk=connIdx(st)>=0;
+    if(setOpt(st,'chime')==='On')logEv(spk?`Phase end: two-note chime mixed into headphones, music ducked 3 s`:`Phase end: no speaker connected, chime not heard (screen only)`);
+    else logEv('Phase end: chime is off, screen only');
+  }
+  if(to!=='done')applyPhaseMusic(st,to,false);
+}
+function nowAdvanceTrack(st,dir){
+  if(dir<0&&st.play.pos>3){st.play.pos=0;return}
+  advance(st,dir,false);
+}
+function press(st,name,opt={}){
+  const u=st.ui;
+  if(u.alert){u.alert=null;return}
+  const dir=name==='cw'?1:name==='ccw'?-1:0;
+  let step=1;
+  if(dir){
+    const t=Date.now(),gap=t-u.lastTurn;u.lastTurn=t;
+    u.streak=(gap<110&&dir===u.lastDir)?u.streak+1:0;u.lastDir=dir;
+    if(!opt.noAccel)step=u.streak<3?1:u.streak<8?4:12;
+  }
+  if(name==='nexthold'){cycleMode(st);return}
+  if(name==='prevhold'){if(st.screen!=='now')goScreen(st,'now');return}
+  const scr=st.screen;
+  if(scr==='now'){
+    const p=st.play;
+    if(dir){p.vol=clamp(p.vol+dir*3*step,0,100);u.volUntil=Date.now()+1500}
+    else if(name==='push'){if(connIdx(st)<0){goScreen(st,'bt');st.bt.idx=0}else{p.playing=!p.playing}}
+    else if(name==='hold'){goScreen(st,'tracks');st.rec.pl=p.pl;st.rec.idx=p.qi+1}
+    else if(name==='next')advance(st,1,false);
+    else if(name==='prev')nowAdvanceTrack(st,-1);
+  }else if(scr==='shelf'){
+    const items=shelfItems(),n=items.length;
+    if(dir)st.shelf.idx=((st.shelf.idx+dir*Math.min(step,3))%n+n)%n;
+    else if(name==='push'){
+      const it=items[st.shelf.idx];
+      if(it.kind==='pl'){st.rec.pl=it.i;st.rec.idx=locateCur(st,it.i);goScreen(st,'tracks')}
+      else if(it.kind==='study')goScreen(st,'study');
+      else if(it.kind==='bt'){goScreen(st,'bt');const c=connIdx(st);st.bt.idx=c>=0?c:0}
+      else goScreen(st,'settings');
+    }
+    else if(name==='hold')goScreen(st,'now');
+    else if(name==='next'||name==='prev')st.shelf.idx=jumpTo([0,PL.length],st.shelf.idx,name==='next'?1:-1,true);
+  }else if(scr==='tracks'){
+    const pl=PL[st.rec.pl],N=pl.songs.length+1;
+    if(dir){st.rec.idx=clamp(st.rec.idx+dir*step,0,N-1);if(step>1)u.scrubUntil=Date.now()+450}
+    else if(name==='push'){
+      const p=st.play;
+      if(st.rec.idx===0){p.mode=1;startPlaylist(st,st.rec.pl,Math.floor(Math.random()*pl.songs.length));logEv('Shuffle record: playing at random')}
+      else{const s=pl.songs[st.rec.idx-1];if(!(p.pl===st.rec.pl&&p.queue[p.qi]===s))startPlaylist(st,st.rec.pl,st.rec.idx-1);else p.playing=true}
+      goScreen(st,'now');
+    }
+    else if(name==='hold'){goScreen(st,'shelf');st.shelf.idx=st.rec.pl}
+    else if(name==='next'||name==='prev'){st.rec.idx=jumpTo(recStarts(st.rec.pl),st.rec.idx,name==='next'?1:-1,false);u.scrubUntil=Date.now()+700}
+  }else if(scr==='study'){
+    const t=st.timer;
+    if(t.state==='idle'){
+      if(dir){t.focusMin=clamp(t.focusMin+dir*5,5,90);t.rem=t.focusMin*60}
+      else if(name==='push')startTimer(st);
+      else if(name==='hold'){goScreen(st,'shelf');st.shelf.idx=PL.length}
+      else if(name==='next')advance(st,1,false);else if(name==='prev')nowAdvanceTrack(st,-1);
+    }else if(t.state==='run'){
+      if(dir){st.play.vol=clamp(st.play.vol+dir*3*step,0,100);u.volUntil=Date.now()+1500}
+      else if(name==='push'){t.state='pause';t.menu=0}
+      else if(name==='hold'){goScreen(st,'shelf');st.shelf.idx=PL.length}
+      else if(name==='next')advance(st,1,false);else if(name==='prev')nowAdvanceTrack(st,-1);
+    }else{
+      if(dir)t.menu=(t.menu+dir+3)%3;
+      else if(name==='push'){
+        if(t.menu===0){t.state='run'}
+        else if(t.menu===1){t.state='run';advancePhase(st,false);logEv('Phase skipped')}
+        else{resetTimer(st);logEv('Study ended')}
+      }
+      else if(name==='hold'){goScreen(st,'shelf');st.shelf.idx=PL.length}
+      else if(name==='next')advance(st,1,false);else if(name==='prev')nowAdvanceTrack(st,-1);
+    }
+  }else if(scr==='bt'){
+    const b=st.bt,n=b.devices.length;
+    if(dir)b.idx=clamp(b.idx+dir*Math.min(step,2),0,n-1);
+    else if(name==='push'){
+      const d=b.devices[b.idx];
+      if(b.connecting)return;
+      if(d.state==='conn'){d.state='pair';sortBT(st);logEv(`Disconnected ${d.name}`)}
+      else if(d.state==='away'){toast(st,'NO ANSWER','bt');}
+      else{b.connecting={id:d.id,until:Date.now()+1400};}
+    }
+    else if(name==='hold'){goScreen(st,'shelf');st.shelf.idx=PL.length+1}
+    else if(name==='next'||name==='prev')b.idx=jumpTo(btStarts(st),b.idx,name==='next'?1:-1,false);
+  }else if(scr==='settings'){
+    const s=st.set,n=SETTINGS.length,cur=SETTINGS[s.idx];
+    if(s.editing){
+      if(dir){const m=cur.opts.length;s.v[s.idx]=(s.v[s.idx]+dir+m)%m;if(cur.id==='fpl'&&false){}}
+      else if(name==='push'||name==='hold'||name==='next'||name==='prev'){s.editing=false;if(!st.timer||st.timer.state==='idle'){}}
+    }else{
+      if(dir)s.idx=clamp(s.idx+dir*Math.min(step,2),0,n-1);
+      else if(name==='push'){if(!cur.info)s.editing=true}
+      else if(name==='hold'){goScreen(st,'shelf');st.shelf.idx=PL.length+2}
+      else if(name==='next'||name==='prev')s.idx=jumpTo(setStarts(),s.idx,name==='next'?1:-1,false);
+    }
+  }
+}
+
+function tickState(st,dt){
+  const p=st.play,t=st.timer;
+  if(p.playing&&connIdx(st)>=0){
+    p.pos+=dt;
+    const cs=p.queue[p.qi];
+    if(p.pos>=cs.d){if(p.mode===3)p.pos=0;else advance(st,1,true)}
+  }
+  if(t.state==='run'){
+    t.rem-=dt*(st.speed60?60:1);
+    if(t.rem<=0)advancePhase(st,true);
+  }
+  const b=st.bt;
+  if(b.connecting&&Date.now()>=b.connecting.until){
+    const d=b.devices.find(x=>x.id===b.connecting.id);
+    b.devices.forEach(x=>{if(x.state==='conn')x.state='pair'});
+    d.state='conn';b.connecting=null;sortBT(st);logEv(`Connected to ${d.name}`);
+  }
+}
+
+/* ---- fixtures for static frames and mock.goto ---- */
+function setTimerFx(st,o){Object.assign(st.timer,o)}
+const FIX={
+  'now':st=>{},
+  'now-timer':st=>{setTimerFx(st,{state:'run',phase:'focus',session:2,rem:18*60+20})},
+  'now-paused':st=>{st.play.playing=false},
+  'now-volume':st=>{st.ui.volUntil=Infinity;st.play.vol=62},
+  'now-mode':st=>{st.play.mode=1;st.ui.toast={text:'SHUFFLE',icon:'shuffle',until:Infinity}},
+  'now-shuffle-badge':st=>{st.play.mode=1;setTimerFx(st,{state:'run',phase:'short',session:2,rem:3*60+12})},
+  'now-waiting':st=>{st.bt.devices[0].state='pair';sortBT(st)},
+  'shelf':st=>{st.screen='shelf';st.shelf.idx=1},
+  'shelf-record':st=>{st.screen='shelf';st.shelf.idx=2},
+  'shelf-study':st=>{st.screen='shelf';st.shelf.idx=PL.length;setTimerFx(st,{state:'run',phase:'focus',session:2,rem:18*60+20})},
+  'shelf-bluetooth':st=>{st.screen='shelf';st.shelf.idx=PL.length+1},
+  'shelf-settings':st=>{st.screen='shelf';st.shelf.idx=PL.length+2},
+  'tracks':st=>{st.screen='tracks';st.rec.pl=1;st.rec.idx=17},
+  'tracks-playing':st=>{st.screen='tracks';st.rec.pl=1;st.rec.idx=st.play.qi+1},
+  'tracks-long':st=>{st.screen='tracks';st.rec.pl=1;st.rec.idx=PL[1].songs.findIndex(s=>s.t.length>45)+1},
+  'tracks-top':st=>{st.screen='tracks';st.rec.pl=2;st.rec.idx=0},
+  'tracks-scrub':st=>{st.screen='tracks';st.rec.pl=0;st.rec.idx=112;st.ui.scrubUntil=Infinity},
+  'study-idle':st=>{st.screen='study'},
+  'study-running':st=>{st.screen='study';setTimerFx(st,{state:'run',phase:'focus',session:2,rem:18*60+20})},
+  'study-break':st=>{st.screen='study';setTimerFx(st,{state:'run',phase:'short',session:3,rem:3*60+12})},
+  'study-long':st=>{st.screen='study';setTimerFx(st,{state:'run',phase:'long',session:4,rem:11*60+40})},
+  'study-paused':st=>{st.screen='study';setTimerFx(st,{state:'pause',phase:'focus',session:3,rem:9*60+5,menu:1})},
+  'end-focus':st=>{setTimerFx(st,{state:'run',phase:'short',session:2,rem:300});st.ui.alert={from:'focus',to:'short',session:2,min:5,at:0,static:true}},
+  'end-break':st=>{setTimerFx(st,{state:'run',phase:'focus',session:3,rem:1500});st.ui.alert={from:'short',to:'focus',session:2,min:25,at:0,static:true}},
+  'end-long':st=>{setTimerFx(st,{state:'run',phase:'long',session:4,rem:900});st.ui.alert={from:'focus',to:'long',session:4,min:15,at:0,static:true}},
+  'end-nospeaker':st=>{st.bt.devices[0].state='pair';sortBT(st);setTimerFx(st,{state:'run',phase:'short',session:2,rem:300});st.ui.alert={from:'focus',to:'short',session:2,min:5,at:0,static:true}},
+  'bt':st=>{st.screen='bt';st.bt.idx=0},
+  'bt-new':st=>{st.screen='bt';st.bt.idx=4},
+  'bt-connecting':st=>{st.screen='bt';st.bt.idx=1;st.bt.connecting={id:1,until:Infinity}},
+  'settings':st=>{st.screen='settings';st.set.idx=2},
+  'settings-edit':st=>{st.screen='settings';st.set.idx=3;st.set.editing=true;st.set.v[3]=3},
+  'settings-about':st=>{st.screen='settings';st.set.idx=6}
+};
+const SCREENS=Object.keys(FIX);
+function fixture(name){const st=makeState();if(!FIX[name])throw new Error('unknown screen '+name);FIX[name](st);return st}
+
+/* =====================================================================
+   LIVE DEVICE
+   ===================================================================== */
+const ui=document.getElementById('ui');let lastHtml='';
+function render(){
+  const html=view(S);
+  if(html===lastHtml)return;lastHtml=html;
+  const old=ui.querySelector('.artwrap');
+  ui.innerHTML=html;
+  const nw=ui.querySelector('.artwrap');
+  if(old&&nw&&old.dataset.key===nw.dataset.key){old.className=nw.className;old.style.opacity=nw.style.opacity;nw.replaceWith(old)}
+  renderLegend();
+}
+function legendFor(st){
+  const L={ctx:'',turn:'',push:'',hold:'',next:'',prev:'',hn:'Cycle play mode',hp:'Back to Now Playing'};
+  if(st.ui.alert)return {ctx:'Phase-end card',turn:'Dismiss',push:'Dismiss',hold:'Dismiss',next:'Dismiss',prev:'Dismiss',hn:'Dismiss',hp:'Dismiss'};
+  const t=st.timer;
+  switch(st.screen){
+    case 'now':Object.assign(L,{ctx:'Now Playing (the turntable)',turn:'Volume',push:connIdx(st)<0?'Choose a speaker':'Play / pause',hold:'Out: this record\'s song list',next:'Next song',prev:'Previous song',hp:'You are here'});break;
+    case 'shelf':Object.assign(L,{ctx:'The crate (record shelf)',turn:'Flip to next / previous record',push:'Open the record',hold:'Close the crate: Now Playing',next:'Jump to Music / Tools',prev:'Jump to Music / Tools'});break;
+    case 'tracks':Object.assign(L,{ctx:'Open record (songs)',turn:'Flip one song; spin fast to speed up',push:'Play this song (top card: shuffle)',hold:'Out: back to the crate',next:'Next side / letter',prev:'Previous side / letter'});break;
+    case 'study':
+      if(t.state==='idle')Object.assign(L,{ctx:'Study record, not started',turn:'Focus minutes (steps of 5)',push:'Start session 1',hold:'Out: crate',next:'Next song',prev:'Previous song'});
+      else if(t.state==='run')Object.assign(L,{ctx:'Study record, running',turn:'Volume',push:'Pause (menu)',hold:'Out: crate, timer keeps running',next:'Next song',prev:'Previous song'});
+      else Object.assign(L,{ctx:'Study record, paused',turn:'Choose Resume / Skip phase / End',push:'Do the chosen item',hold:'Out: crate, timer stays paused',next:'Next song',prev:'Previous song'});break;
+    case 'bt':Object.assign(L,{ctx:'Bluetooth',turn:'Flip one device',push:'Connect / disconnect',hold:'Out: crate',next:'Jump Connected / Paired / New',prev:'Jump back a group'});break;
+    case 'settings':if(st.set.editing)Object.assign(L,{ctx:'Settings, editing a value',turn:'Change the value',push:'Save',hold:'Save and out',next:'Save',prev:'Save'});
+      else Object.assign(L,{ctx:'Settings',turn:'Flip one setting',push:'Edit its value',hold:'Out: crate',next:'Jump Study / Device',prev:'Jump back a group'});break;
+  }
+  return L;
+}
+function renderLegend(){
+  const L=legendFor(S);
+  document.getElementById('legend').innerHTML=`<div class="ctx">${esc(L.ctx)}</div>`+
+   [['Turn',L.turn],['Push',L.push],['Hold knob',L.hold],['NEXT',L.next],['PREV',L.prev],['Hold NEXT',L.hn],['Hold PREV (new)',L.hp]].map(([k,v])=>`<div><b>${k}</b><span>${esc(v)}</span></div>`).join('');
+}
+let lastT=performance.now();
+function loop(){
+  const n=performance.now(),dt=Math.min((n-lastT)/1000,2);lastT=n;
+  tickState(S,dt);render();
+}
+setInterval(loop,150);
+
+/* ---- hardware input layer ---- */
+const HOLD_MS=650;
+function makeHold(el,onTap,onHold,keyName){
+  let timer=null,held=false,downAt=0;
+  const down=()=>{if(timer)return;held=false;el.classList.add('down');timer=setTimeout(()=>{held=true;timer=null;onHold()},HOLD_MS)};
+  const up=()=>{el.classList.remove('down');if(timer){clearTimeout(timer);timer=null;if(!held)onTap()}held=false};
+  el.addEventListener('pointerdown',e=>{e.preventDefault();el.setPointerCapture&&el.setPointerCapture(e.pointerId);down()});
+  el.addEventListener('pointerup',up);el.addEventListener('pointercancel',()=>{el.classList.remove('down');if(timer){clearTimeout(timer);timer=null}});
+  return {down,up};
+}
+const knobEl=document.getElementById('knob'),nextEl=document.getElementById('bNext'),prevEl=document.getElementById('bPrev');
+let knobDeg=0;
+function turn(dir){knobDeg+=dir*18;document.getElementById('knobTop').style.transform=`rotate(${knobDeg}deg)`;press(S,dir>0?'cw':'ccw');render()}
+const hK=makeHold(knobEl,()=>{press(S,'push');render()},()=>{press(S,'hold');render()});
+const hN=makeHold(nextEl,()=>{press(S,'next');render()},()=>{press(S,'nexthold');render()});
+const hP=makeHold(prevEl,()=>{press(S,'prev');render()},()=>{press(S,'prevhold');render()});
+document.getElementById('tCW').addEventListener('click',()=>turn(1));
+document.getElementById('tCCW').addEventListener('click',()=>turn(-1));
+document.getElementById('case').addEventListener('wheel',e=>{if(e.target.closest('#case')){e.preventDefault();turn(e.deltaY>0?1:-1)}},{passive:false});
+const keysDown={};
+window.addEventListener('keydown',e=>{
+  if(e.target&&/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)&&e.key!=='ArrowLeft'&&e.key!=='ArrowRight'&&e.key!=='ArrowUp'&&e.key!=='ArrowDown'&&e.key!=='Enter')return;
+  if(e.target&&/SELECT|INPUT/.test(e.target.tagName))return;
+  const k=e.key;
+  if(k==='ArrowLeft'){e.preventDefault();turn(-1)}
+  else if(k==='ArrowRight'){e.preventDefault();turn(1)}
+  else if(k==='Enter'||k==='ArrowUp'||k==='ArrowDown'){
+    e.preventDefault();if(e.repeat||keysDown[k])return;keysDown[k]=1;
+    (k==='Enter'?hK:k==='ArrowUp'?hN:hP).down();
+  }
+});
+window.addEventListener('keyup',e=>{
+  const k=e.key;
+  if(keysDown[k]){delete keysDown[k];(k==='Enter'?hK:k==='ArrowUp'?hN:hP).up()}
+});
+
+/* ---- outside-device controls ---- */
+document.getElementById('chk60').addEventListener('change',e=>{S.speed60=e.target.checked});
+document.getElementById('btnDrop').addEventListener('click',e=>{
+  if(S.dropped===null){const i=connIdx(S);if(i>=0){S.dropped=S.bt.devices[i].id;S.bt.devices[i].state='pair';sortBT(S);logEv('Speaker connection dropped')}}
+  else{const d=S.bt.devices.find(x=>x.id===S.dropped);d.state='conn';S.dropped=null;sortBT(S);logEv('Speaker back')}
+  e.target.textContent=S.dropped===null?'Drop speaker connection':'Restore speaker connection';render();
+});
+const sel=document.getElementById('selGoto');
+sel.innerHTML=SCREENS.map(s=>`<option>${s}</option>`).join('');
+sel.addEventListener('change',()=>{goto(sel.value);sel.blur()});
+document.getElementById('btnReset').addEventListener('click',()=>{const k=S.speed60;S=makeState();S.speed60=k;document.getElementById('btnDrop').textContent='Drop speaker connection';lastHtml='';render()});
+
+function goto(name){
+  const k=S.speed60,st=fixture(name);st.speed60=k;
+  // fixtures that rely on Date.now() windows get a fresh stamp in live mode
+  if(st.ui.alert&&st.ui.alert.static){st.ui.alert.static=false;st.ui.alert.at=Date.now()}
+  if(st.ui.volUntil===Infinity)st.ui.volUntil=Date.now()+4000;
+  if(st.ui.scrubUntil===Infinity)st.ui.scrubUntil=Date.now()+4000;
+  if(st.ui.toast&&st.ui.toast.until===Infinity)st.ui.toast.until=Date.now()+3000;
+  S=st;lastHtml='';render();
+}
+
+/* =====================================================================
+   SCREEN SHEET
+   ===================================================================== */
+const CAPS=[
+ ['now','Now Playing','The turntable. Spinning art, gold progress ring, title and time on a dark plate. Badges at the top show speaker and play mode.'],
+ ['now-timer','Now Playing, timer running','The same screen with a Study session running. The red chip at the bottom shows phase and time left. It appears on every screen except Study.'],
+ ['now-paused','Now Playing, paused','Push pauses. The art stops spinning and dims, a pause mark appears.'],
+ ['now-volume','Volume','Turning the knob swaps the progress ring for a volume ring (270 degrees) and shows VOL on the plate. Gone after 1.5 s.'],
+ ['now-mode','Play mode toast','Hold NEXT. A large confirmation names the new mode for about a second and a half.'],
+ ['now-shuffle-badge','Mode badge and break chip','After the toast, a gold badge keeps the mode visible. The green chip is a break in progress.'],
+ ['now-waiting','Waiting for speaker','No speaker connected: art dimmed and still. Push opens Bluetooth.'],
+ ['shelf','Crate: a playlist','Flip through records one at a time. Gold dot means it is the playing record. Slivers left and right are the neighbours.'],
+ ['shelf-record','Crate: another playlist','A record that is not playing. The tab says Music.'],
+ ['shelf-study','Crate: Study, running','Study is a record in the Tools section. Its mini record shows the tonearm and lit tracks live.'],
+ ['shelf-bluetooth','Crate: Bluetooth','Shows the connected device name, or No speaker.'],
+ ['shelf-settings','Crate: Settings','Last record in the crate. Turn past it and the crate wraps to the first.'],
+ ['tracks','Record: a song','One song at a time, large. Faint neighbours above and below. Right-hand arc shows position. Label shows the side.'],
+ ['tracks-playing','Record: the playing song','Hold from Now Playing lands here, on the playing song, marked PLAYING.'],
+ ['tracks-long','Record: very long title','Titles over 30 characters drop from 26 to 18 px and wrap to 4 lines. No scrolling needed.'],
+ ['tracks-top','Record: shuffle card','One turn above the first song. Push plays the record in random order.'],
+ ['tracks-scrub','Record: fast flipping','Spinning fast shows a big letter (All Songs) or side letter, so a long list can be crossed in a few turns.'],
+ ['study-idle','Study: not started','The record, tonearm parked. Turn sets focus minutes. Push starts.'],
+ ['study-running','Study: focus 2 of 4','Two focus tracks and one break are lit. The needle is in the second focus track. Pills show sessions done. Bottom pill shows the song playing.'],
+ ['study-break','Study: short break','Green label ring and the word BREAK. Same layout, so it reads at a glance.'],
+ ['study-long','Study: long break','The last, blue track. All four focus pips are done.'],
+ ['study-paused','Study: paused','Push while running. Turn picks Resume, Skip phase or End; push does it. Arm lifted, numerals dimmed.'],
+ ['end-focus','Phase end: focus done','Whole screen takes the next phase colour and flashes against dark for 8 s, then stays solid. Any input dismisses.'],
+ ['end-break','Phase end: break over','Red for focus. The timer is already counting.'],
+ ['end-long','Phase end: long break next','After the 4th focus session.'],
+ ['end-nospeaker','Phase end, no speaker','Warns that the chime could not be heard.'],
+ ['bt','Bluetooth: connected device','One device per card: icon, name, state, signal bars. The gold pill says what push does.'],
+ ['bt-new','Bluetooth: new device','A device never paired before.'],
+ ['bt-connecting','Bluetooth: connecting','Push is ignored until it finishes or fails.'],
+ ['settings','Settings: a setting','One setting at a time. Push edits it.'],
+ ['settings-edit','Settings: editing','Gold value with arrows. Turn changes it, push saves.'],
+ ['settings-about','Settings: About','Battery level and firmware version.']
+];
+(function buildSheet(){
+  const el=document.getElementById('sheet');
+  el.innerHTML=CAPS.map(([id,t,c])=>`<figure><div class="fr"><div class="scr" data-fr="${id}"></div></div><figcaption><b>${esc(t)}</b>${esc(c)}</figcaption></figure>`).join('');
+  el.querySelectorAll('[data-fr]').forEach(d=>{d.innerHTML=view(fixture(d.dataset.fr))});
+})();
+
+/* =====================================================================
+   API + SELF TEST
+   ===================================================================== */
+window.mock={
+  screens:SCREENS,
+  goto,
+  press:(n,o)=>{press(S,n,o||{noAccel:true});render()},
+  state:()=>S,
+  advance:(sec)=>{tickState(S,sec);render()},
+  html:()=>view(S)
+};
+const errs=[];window.addEventListener('error',e=>errs.push(e.message+' @'+e.lineno));
+function runTests(){
+  const out=[],ok=(n,c)=>out.push((c?'PASS ':'FAIL ')+n);
+  const P=n=>window.mock.press(n,{noAccel:true});
+  try{
+    goto('now');
+    ok('start on now',S.screen==='now');
+    P('nexthold');ok('hold NEXT -> shuffle',S.play.mode===1);
+    P('nexthold');P('nexthold');P('nexthold');ok('mode cycles back to normal',S.play.mode===0);
+    P('hold');ok('hold NP -> tracks',S.screen==='tracks'&&S.rec.pl===1&&S.rec.idx===S.play.qi+1);
+    P('hold');ok('hold tracks -> shelf',S.screen==='shelf'&&S.shelf.idx===1);
+    P('hold');ok('hold shelf -> now',S.screen==='now');
+    // start 25 min focus
+    P('hold');P('hold');P('next');ok('NEXT jumps to Tools',S.shelf.idx===PL.length);
+    P('push');ok('push -> study',S.screen==='study'&&S.timer.state==='idle');
+    P('push');ok('push starts timer',S.timer.state==='run'&&S.timer.rem===1500);
+    P('hold');ok('hold leaves study, timer runs',S.screen==='shelf'&&S.timer.state==='run');
+    ok('chip visible on shelf',view(S).indexOf('FOCUS 25:00')>=0);
+    P('prevhold');ok('hold PREV -> now',S.screen==='now');
+    ok('chip visible on now',view(S).indexOf('FOCUS 25:00')>=0);
+    // song from another playlist
+    P('hold');P('hold');P('cw');ok('turn to next record',S.shelf.idx===2);
+    P('push');ok('open record 2',S.screen==='tracks'&&S.rec.pl===2&&S.rec.idx===1);
+    P('cw');P('cw');P('push');ok('play 3rd song of record 2',S.screen==='now'&&S.play.pl===2&&S.play.qi===2&&S.play.pos===0);
+    // bluetooth
+    P('hold');P('hold');P('next');P('cw');P('push');ok('bluetooth screen in 5',S.screen==='bt'&&S.bt.devices[S.bt.idx].state==='conn');
+    P('cw');P('push');ok('connecting started',!!S.bt.connecting);
+    window.mock.advance(0);S.bt.connecting.until=0;window.mock.advance(0);
+    ok('connected to Pebble',S.bt.devices[0].name==='Pebble Speaker'&&S.bt.devices[0].state==='conn');
+    // waiting for speaker
+    S.screen='now';S.bt.devices[0].state='pair';sortBT(S);ok('waiting view',view(S).indexOf('Waiting for speaker')>=0);
+    P('push');ok('push while waiting -> bt',S.screen==='bt');
+    S.bt.devices.find(d=>d.name==='Pebble Speaker').state='conn';sortBT(S);goto('now');
+    // phase end
+    goto('study-running');S.speed60=true;
+    S.timer.rem=3;window.mock.advance(1);
+    ok('phase end raises alert',!!S.ui.alert&&S.timer.phase==='focus'?false:!!S.ui.alert);
+    ok('alert view colours screen',view(S).indexOf('SESSION 2 DONE')>=0);
+    P('cw');ok('input dismissed alert and was consumed',!S.ui.alert&&S.screen==='study'&&S.play.vol===55);
+    ok('moved to break',S.timer.phase==='short'&&S.timer.rem===300);
+    // pause menu
+    P('push');ok('push pauses',S.timer.state==='pause');
+    P('cw');ok('menu moves',S.timer.menu===1);
+    P('push');ok('skip phase',S.timer.state==='run'&&S.timer.phase==='focus'&&S.timer.session===3);
+    P('push');P('cw');P('cw');P('push');ok('end resets',S.timer.state==='idle');
+    // study idle minutes
+    P('cw');ok('focus minutes +5',S.timer.focusMin===30&&S.timer.rem===1800);
+    P('ccw');
+    // scrub
+    goto('tracks-top');S.rec.pl=0;S.rec.idx=1;
+    const t0=S.rec.idx;window.mock.press('cw',{});window.mock.press('cw',{});window.mock.press('cw',{});window.mock.press('cw',{});window.mock.press('cw',{});
+    ok('fast turning accelerates',S.rec.idx-t0>6);
+    const before=S.rec.idx;P('next');ok('NEXT jumps letter',S.rec.idx>before&&letterOf(PL[0].songs[S.rec.idx-1].t)!==letterOf(PL[0].songs[before-1].t));
+    // settings
+    goto('settings');P('push');ok('settings edit starts',S.set.editing);P('cw');P('hold');ok('setting saved',!S.set.editing&&S.set.v[2]===1);
+    // break music pause
+    goto('study-idle');S.set.v[2]=1;P('push');ok('timer start from study',S.timer.state==='run');
+    S.timer.rem=1;window.mock.advance(2);
+    ok('music paused on break when set',S.play.playing===false);
+    // all fixtures render
+    SCREENS.forEach(n=>{const v=view(fixture(n));if(!v||v.length<50)ok('fixture '+n,false)});
+    ok('all fixtures render',true);
+    ok('screens list',Array.isArray(window.mock.screens)&&window.mock.screens.length>25);
+  }catch(e){out.push('EXC '+e.message+' '+e.stack)}
+  out.push('console errors: '+(errs.length?errs.join(' | '):'none'));
+  goto('now');
+  document.getElementById('testout').textContent=out.join('\n');
+}
+
+const q=new URLSearchParams(location.search);
+if(q.get('only'))document.body.classList.add('only-'+q.get('only'));
+if(q.get('screen'))goto(q.get('screen'));else render();
+if(q.get('test'))runTests();
+renderLegend();
+})();
+</script>
+<script>/* give the keys back to the device after a checkbox, menu or button is used */
+for(const t of ['change','click'])document.addEventListener(t,e=>{if((t==='change'||!/^(SELECT|OPTION)$/.test(e.target.tagName))&&document.activeElement&&document.activeElement!==document.body)document.activeElement.blur()});</script>
+</body>
+</html>

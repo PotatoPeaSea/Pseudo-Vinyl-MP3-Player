@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Faces: round music player UI mock</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,400;9..144,600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#17130e; --cream:#efe3c8; --gold:#d6a634; --tan:#c4a77d; --dim:#7c6d54; --sage:#93b79d;
+  --serif:'Fraunces',Georgia,'Times New Roman',serif;
+  --mono:'DM Mono',ui-monospace,Consolas,'Courier New',monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#e9dfc8;color:#2a2217;font:16px/1.5 var(--serif)}
+.wrap{max-width:1100px;margin:0 auto;padding:28px 20px 80px}
+h1{font:600 34px/1.1 var(--serif);margin:0 0 6px}
+h2{font:600 24px/1.2 var(--serif);margin:56px 0 10px;border-top:2px solid #2a2217;padding-top:14px}
+h3{font:600 17px var(--serif);margin:18px 0 4px}
+p,li{max-width:78ch}
+.rule{font:500 17px/1.45 var(--mono);background:#17130e;color:#efe3c8;padding:14px 18px;border-radius:10px;max-width:none;margin:14px 0}
+.rule b{color:#d6a634;font-weight:500}
+.mono{font-family:var(--mono)}
+small,.cap{font:13px/1.4 var(--mono);color:#5c4f3a}
+
+/* ---------- device ---------- */
+.stage{background:#d9cdb0;border-radius:16px;padding:26px 10px;overflow-x:auto}
+.case{position:relative;width:1002px;height:600px;margin:0 auto;background:#c5ae85;border-radius:40px;box-shadow:inset 0 0 0 2px #b39b6f,0 14px 30px rgba(60,40,10,.35)}
+.bezel{position:absolute;left:366px;top:50px;width:500px;height:500px;border-radius:50%;background:#8c7a58;box-shadow:inset 0 0 0 4px #a3906a}
+.disp{position:absolute;left:376px;top:60px;width:480px;height:480px;border-radius:50%;overflow:hidden;background:#17130e;box-shadow:0 0 0 2px #2a231a}
+.disp .scr{transform:scale(2);transform-origin:0 0}
+.disp.dim .scr{filter:brightness(.4)}
+.btn{position:absolute;cursor:pointer;touch-action:none;user-select:none}
+.btn svg{display:block;overflow:visible}
+.btn .tri{fill:#d2a53a;stroke:#a97a1f;stroke-width:4;stroke-linejoin:round;filter:drop-shadow(0 4px 0 #8a6217)}
+.btn.down .tri{transform:translateY(3px);fill:#bf942c;filter:drop-shadow(0 1px 0 #8a6217)}
+.btn .lab{font:500 12px var(--mono);fill:#6a4c12}
+#bNext{left:56px;top:31px}
+#bPrev{left:56px;top:411px}
+#knob{position:absolute;left:104px;top:246px;width:112px;height:112px;border-radius:50%;background:#343a40;box-shadow:inset 0 0 0 4px #272c31,0 0 0 6px #b39b6f,0 5px 0 6px #8e7850;cursor:pointer;touch-action:none;user-select:none}
+#knob.down{transform:translateY(3px);box-shadow:inset 0 0 0 4px #272c31,0 0 0 6px #b39b6f,0 2px 0 6px #8e7850}
+#knobi{position:absolute;inset:0;border-radius:50%;transition:transform .08s}
+#knobi:after{content:"";position:absolute;left:50%;top:9px;width:5px;height:20px;margin-left:-2.5px;background:#d6a634;border-radius:3px}
+.cl{position:absolute;font:500 12px var(--mono);color:#6a5736}
+
+.under{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:20px;margin-top:16px;align-items:start}
+.panel{background:#f6efdd;border:1.5px solid #cdbd98;border-radius:12px;padding:12px 14px}
+.panel h3{margin:0 0 6px;font:500 13px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:#7a6642}
+#legend{width:100%;border-collapse:collapse;font:14px/1.35 var(--mono)}
+#legend td{padding:3px 0;border-bottom:1px dotted #cdbd98;vertical-align:top}
+#legend td:first-child{width:122px;color:#7a6642}
+#legend td:last-child{color:#17130e}
+.tools{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.tools button{font:13px var(--mono);background:#17130e;color:#efe3c8;border:0;border-radius:6px;padding:6px 9px;cursor:pointer}
+.tools button:active{background:#d6a634;color:#17130e}
+label.sw{font:14px var(--mono);display:flex;gap:8px;align-items:center;margin:6px 0}
+#audio{font:13px/1.4 var(--mono);color:#17130e;min-height:3.2em;background:#e9dfc8;padding:6px 8px;border-radius:6px}
+#state{font:12px/1.4 var(--mono);color:#5c4f3a;margin-top:6px}
+
+/* ---------- display contents (240 x 240 space) ---------- */
+.scr{position:relative;width:240px;height:240px;background:#17130e;color:#efe3c8;overflow:hidden;font-family:var(--serif)}
+.scr .sc{position:absolute;inset:0}
+.scr .g,.scr .g2{position:absolute;left:0;top:0}
+.t{position:absolute;left:0;width:240px;text-align:center;transform:translateY(-50%);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
+.t.mq{text-overflow:clip}
+.mqi{display:inline-block}
+.static .mqi{display:inline}
+.static .t.mq{text-overflow:ellipsis}
+.s12{font:400 12px var(--mono)} .s14{font:400 14px var(--mono)}
+.s18{font:600 18px var(--serif)} .s28{font:400 28px var(--serif)}
+.s56{font:400 56px/1 var(--serif);font-variant-numeric:tabular-nums lining-nums;font-feature-settings:"tnum","lnum"}
+.caps{text-transform:uppercase;letter-spacing:.14em}
+.art{position:absolute;left:20px;top:20px;width:200px;height:200px;border-radius:50%;background-size:cover}
+.art.off{filter:grayscale(1) brightness(.45)}
+.art.ps{filter:brightness(.7)}
+.art.off.ps{filter:grayscale(1) brightness(.4)}
+.chip{position:absolute;width:24px;height:24px;border-radius:50%;background:rgba(10,8,6,.85);display:flex;align-items:center;justify-content:center}
+.band{position:absolute;left:34px;top:136px;width:172px;height:50px;border-radius:10px;background:rgba(12,9,6,.86)}
+.pill{position:absolute;top:192px;height:24px;border-radius:12px;background:#17130e;border:1.5px solid #d6a634;display:flex;align-items:center;gap:6px;padding:0 10px;font:400 14px var(--mono);color:#efe3c8;transform:translateX(-50%);left:120px}
+.pill.break{border-color:#93b79d}
+.line{position:absolute;left:45px;width:150px;height:18px;transform:translateY(-50%);display:flex;align-items:center;justify-content:center;gap:6px;font:400 14px var(--mono);white-space:nowrap}
+.line span{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.hair{position:absolute;left:34px;width:172px;height:1px;background:#d6a634;opacity:.7}
+.enter-r{animation:inr .17s ease-out}
+.enter-l{animation:inl .17s ease-out}
+@keyframes inr{from{transform:translateX(36px);opacity:0}to{transform:none;opacity:1}}
+@keyframes inl{from{transform:translateX(-36px);opacity:0}to{transform:none;opacity:1}}
+.pulse{animation:pl 1s steps(2,end) infinite}
+@keyframes pl{50%{opacity:.25}}
+
+/* ---------- sheet ---------- */
+.sheet{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:22px 16px}
+.fr{text-align:center}
+.fr .ring{width:244px;height:244px;margin:0 auto;border-radius:50%;background:#8c7a58;padding:2px;box-shadow:0 4px 10px rgba(60,40,10,.3)}
+.fr .ring .scr{border-radius:50%}
+.fr b{display:block;font:500 13px var(--mono);margin-top:8px;color:#17130e}
+.fr .cap{display:block;text-align:left;max-width:240px;margin:2px auto 0}
+
+/* ---------- tables ---------- */
+table.data{border-collapse:collapse;width:100%;font:13px/1.35 var(--mono);background:#f6efdd}
+table.data th,table.data td{border:1px solid #cdbd98;padding:6px 8px;text-align:left;vertical-align:top}
+table.data th{background:#17130e;color:#efe3c8;font-weight:500}
+table.data td:first-child{font-weight:500;background:#efe6cf;white-space:nowrap}
+.flow{background:#f6efdd;border:1.5px solid #cdbd98;border-radius:12px;padding:8px;overflow-x:auto}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:10px 30px}
+@media(max-width:900px){.cols,.under{grid-template-columns:1fr}}
+#selftest{white-space:pre-wrap;font:12px/1.4 var(--mono);background:#fff;padding:8px;display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Faces</h1>
+<p style="margin:0 0 4px">A round music player that works like a desk instrument: two equal faces, Music and Focus, and one short menu behind them.</p>
+<div class="rule"><b>Rule:</b> NEXT and PREV only ever change songs. The knob does everything else: turn to move, push to pick, hold to go back (on a face, back opens the menu), and push-and-turn to flip between the two faces.</div>
+
+<div class="stage">
+<div class="case" id="case">
+  <div class="bezel"></div>
+  <div class="disp" id="disp"><div class="scr" id="scr"></div></div>
+  <div class="btn" id="bNext" title="NEXT (Up arrow)"><svg width="182" height="158" viewBox="0 0 182 158"><path class="tri" d="M91 12 L168 140 Q172 148 162 148 L20 148 Q10 148 14 140 Z"/></svg></div>
+  <div class="btn" id="bPrev" title="PREV (Down arrow)"><svg width="182" height="158" viewBox="0 0 182 158"><path class="tri" d="M91 146 L168 18 Q172 10 162 10 L20 10 Q10 10 14 18 Z"/></svg></div>
+  <div id="knob" title="Knob: click = push, hold = hold, wheel = turn"><div id="knobi"></div></div>
+  <div class="cl" style="left:238px;top:52px">NEXT</div>
+  <div class="cl" style="left:238px;top:520px">PREV</div>
+  <div class="cl" style="left:52px;top:302px;width:50px;text-align:right">knob</div>
+</div>
+</div>
+
+<div class="under">
+  <div>
+    <div class="panel">
+      <h3>What each control does right now</h3>
+      <table id="legend"></table>
+    </div>
+    <div class="panel" style="margin-top:12px">
+      <h3>Click controls (same five inputs)</h3>
+      <div class="tools" id="tools"></div>
+      <small>Keys: Left / Right = turn. Enter = push, hold Enter 0.65 s = hold. Shift + Left / Right (or Enter held + arrow) = push and turn. Up = NEXT, Down = PREV, hold either 0.65 s = scan. Mouse wheel over the device = turn, Shift + wheel = push and turn.</small>
+    </div>
+  </div>
+  <div>
+    <div class="panel">
+      <h3>Test helpers (not on the device)</h3>
+      <label class="sw"><input type="checkbox" id="speed"> 60x timer speed (25 min focus = 25 s)</label>
+      <h3 style="margin-top:10px">Headphone audio</h3>
+      <div id="audio">Nothing yet.</div>
+      <div id="state"></div>
+    </div>
+  </div>
+</div>
+<pre id="selftest"></pre>
+
+<h2>1. Screen sheet</h2>
+<p>Every frame is drawn at 240 x 240, 1x, so you can judge text size honestly. Sizes used: Fraunces 18 / 28 / 56 and DM Mono 12 / 14. Colours: ink, cream, gold (focus and progress), sage (breaks).</p>
+<div class="sheet" id="sheet"></div>
+
+<h2>2. Flow map</h2>
+<div class="flow"><svg id="flowsvg" width="940" height="640" viewBox="0 0 940 640"></svg></div>
+<p class="cap">Solid arrow = push (go in). Hold = back one step, everywhere below the Menu. Dashed = picks that end the browsing and return to a face. The phase-end alert covers whichever face you are on and any control dismisses it (and does nothing else).</p>
+
+<h2>3. Control table</h2>
+<table class="data">
+<tr><th>Where</th><th>Turn</th><th>Push</th><th>Hold</th><th>Push + turn <i>(new)</i></th><th>NEXT / PREV</th></tr>
+<tr><td>Music face</td><td>Volume</td><td>Play / pause</td><td>Open menu (on Songs row)</td><td>Flip to Focus</td><td>Next / previous song. Hold: scan forward / back <i>(hold PREV is new)</i></td></tr>
+<tr><td>Focus face, no session</td><td>Volume</td><td>Start a focus session</td><td>Open menu (on Timer row)</td><td>Flip to Music</td><td>Same as above</td></tr>
+<tr><td>Focus face, running or paused</td><td>Volume</td><td>Pause / resume</td><td>Open menu (on Timer row)</td><td>Flip to Music</td><td>Same as above</td></tr>
+<tr><td>Menu</td><td>Move</td><td>Open row, or change Play mode</td><td>Close menu, back to the face</td><td>Nothing</td><td>Same as above</td></tr>
+<tr><td>Playlists</td><td>Move (quick turns skip 4)</td><td>Open playlist, or Shuffle all</td><td>Back to Menu</td><td>Nothing</td><td>Same as above</td></tr>
+<tr><td>Songs</td><td>Move (quick turns skip 4)</td><td>Play that song and return to Music, or Shuffle play</td><td>Back to Playlists</td><td>Nothing</td><td>Same as above</td></tr>
+<tr><td>Timer list</td><td>Move</td><td>Skip phase, end session, edit a length, toggle break music, choose focus mix</td><td>Back to Menu</td><td>Nothing</td><td>Same as above</td></tr>
+<tr><td>Length edit</td><td>Change minutes</td><td>Save and back</td><td>Save and back</td><td>Nothing</td><td>Same as above</td></tr>
+<tr><td>Bluetooth</td><td>Move</td><td>Connect (or disconnect the connected one)</td><td>Back to Menu</td><td>Nothing</td><td>Same as above</td></tr>
+<tr><td>Settings</td><td>Move</td><td>Change the value</td><td>Back to Menu</td><td>Nothing</td><td>Same as above</td></tr>
+<tr><td>Phase-end alert</td><td colspan="5">Any control dismisses the alert and does nothing else (so a skip is never triggered by accident).</td></tr>
+</table>
+<h3>Action counts from Now Playing (Music face)</h3>
+<table class="data">
+<tr><th>Task</th><th>Actions</th><th>Steps</th></tr>
+<tr><td>Turn on shuffle</td><td>3, or 4</td><td>Hold, push, push on "Shuffle all" (starts a new shuffled queue of every song). Or toggle only: hold, turn, push on "Play mode", hold to leave (4).</td></tr>
+<tr><td>Play a song from another playlist</td><td>4 + turns</td><td>Hold, push (Songs), turn to the playlist, push, turn to the song, push. Quick turns skip 4 rows, so song 40 is about 10 detents.</td></tr>
+<tr><td>Start a 25 min focus session</td><td>2</td><td>Push + turn (flip to Focus), push. If lengths were changed: add the menu trip once.</td></tr>
+<tr><td>Switch Bluetooth device</td><td>5 + turns</td><td>Hold, turn x3 (to Bluetooth), push, turn to the device, push to connect, hold twice to leave (6 incl. leaving).</td></tr>
+<tr><td>Check the timer while music plays</td><td>0</td><td>Glance at the pill on the record. For the big numbers: push + turn (1).</td></tr>
+</table>
+
+<h2>4. Notes</h2>
+<div class="cols">
+<div>
+<h3>Why this is better than today</h3>
+<ul>
+<li>NEXT and PREV never move you between screens. The old trap (same button changes screen in menus and song on Now Playing) is gone.</li>
+<li>There are only two places to live (Music, Focus) and one short menu. Hold always means back, so you cannot get lost.</li>
+<li>Browsing never touches the music. The song only changes when you pick one, and you return to the record.</li>
+<li>Lists are one wheel for everything, made for the circle: the chosen row is big where the screen is widest.</li>
+<li>Shuffle is a row you can pick ("Shuffle all", "Shuffle play"), not a hidden hold.</li>
+<li>The timer is always visible on the record while music plays, and the song is always visible on the Focus face.</li>
+</ul>
+<h3>Where I changed the brief's direction</h3>
+<ul>
+<li>The flip gesture is push and turn, not a hold, so hold can mean "back" in one place only.</li>
+<li>The menu opens on the row you most likely want: Songs from Music, Timer from Focus.</li>
+<li>Phase ends start the next phase on their own (you do not lose time waiting for a push). The alert fills the screen with a solid colour: gold means focus, cream means break or finished.</li>
+<li>Quick knob turns skip 4 rows in long lists.</li>
+</ul>
+<h3>Pomodoro at phase end</h3>
+<p>The next phase starts at once. A chime is mixed over the music for about 2 s and the music is ducked while it plays. If "In breaks" is set to "Pause music", music pauses at the break and resumes when focus starts (only if the timer paused it). With no speaker connected, nothing plays, so the alert stays on screen until you press any control, and says "no speaker: screen only". With a speaker, the alert also stays until a control is pressed.</p>
+</div>
+<div>
+<h3>Weak points</h3>
+<ul>
+<li>Push and turn is hidden. It needs a first-run hint, and a rule that turning while pushed never counts as a push.</li>
+<li>Volume is on the knob on both faces, so timer lengths live in the menu (3 actions to reach). That is the price of never losing volume.</li>
+<li>Songs are 3 levels from a face (Menu, Playlists, Songs). Fine for a few playlists, slower for hundreds of songs; there is no search or letter jump.</li>
+<li>In menus you can still skip songs, but you do not see the record. Title feedback is one line at the bottom.</li>
+<li>A quiet, typographic design has less personality than a full-bleed record in menus. The tan-and-gold comes mostly from the rim, the cover art and the case.</li>
+<li>The dimmed desk mode assumes the backlight can be dimmed. Unverified; if not, the fallback is darker colours only.</li>
+</ul>
+<h3>Firmware cost (estimate, low)</h3>
+<ul>
+<li>A small layer stack (an array of layer and row index) replaces the five-screen loop.</li>
+<li>One wheel widget with 5 pooled labels serves every list. The two faces are separate screens.</li>
+<li>New input: push-and-turn detection, hold PREV, quick-turn step. Small.</li>
+<li>Timer: a state machine of about 100 lines plus NVS keys for lengths and options.</li>
+<li>Chime: a short sample mixed into the Bluetooth stream with ducking. This is the one piece of real audio work; the alert screen works without it.</li>
+<li>Fonts: two families, five sizes, converted to bitmaps. Drawing is arcs, flat fills and the one rotating image already used today.</li>
+</ul>
+</div>
+</div>
+</div>
+
+<script>
+/* =========================================================== data */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const mmss=s=>{s=Math.max(0,Math.floor(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const mmssUp=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const GOLD='#d6a634',CREAM='#efe3c8',SAGE='#93b79d',DIM='#7c6d54',INK='#17130e';
+
+function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const R=rng(11);
+const pick=a=>a[Math.floor(R()*a.length)];
+const ARTISTS=['Marta Vell','The Loose Kites','Orrin Hale','Pale Harbour','Dun & Pewter','Suki Anwar Trio','Halfmoon Choir','Tessellate','Lena Okafor-Brandt','Quiet Machinery','Ines Calder','Grey Lantern'];
+const ALBUMS=['Low Water','Paper Moons','Orchard Hours','Tin Roof Sessions','Slow Arithmetic','Linen','Copper Season','Harbour Lights'];
+const W1=['Salt','Paper','Slow','Copper','Low','Velvet','Orchard','Static','Winter','Amber','Hollow','Linen','Tin','Distant','Soft','Harbour'];
+const W2=['Lamp','Tide','Garden','Signal','Light','Rooms','Weather','Arithmetic','Season','Postcards','Engine','Window','Kettle','Meadow','Ferry','Thread'];
+const LONGT=["The Long Way Back to the Lighthouse Keeper's Kitchen (Extended Mix)","Everything You Said About the Weather Was Right, Eventually","Nocturne for a Dishwasher and Two Slightly Out-of-Tune Cellos","A Very Patient Answer to a Question Nobody Asked","Somewhere Between the Last Tram and the First Bakery Delivery"];
+function mkList(n,longs){
+  const out=[];
+  for(let i=0;i<n;i++){let t=pick(W1)+' '+pick(W2);if(R()<.12)t+=' (reprise)';
+    out.push({t,a:pick(ARTISTS),al:pick(ALBUMS),d:140+Math.floor(R()*160),seed:Math.floor(R()*1e6)})}
+  longs.forEach((k,j)=>{out[(4+j*11)%n].t=LONGT[k]});
+  return out;
+}
+const PLN=[['Night Shift',44,[0,1,2]],['Rain on Tin',18,[3]],['Kitchen Radio',23,[4]],['Deep Work',30,[1]],['Slow Mornings',15,[2]]];
+const PL=[{name:'All Songs',songs:[]}];
+PLN.forEach(p=>PL.push({name:p[0],songs:mkList(p[1],p[2])}));
+PL.forEach((p,i)=>{if(i)PL[0].songs.push(...p.songs)});
+PL[1].songs[1]={t:'Copper Tide',a:'Marta Vell',al:'Low Water',d:216,seed:4242};
+const PLCOUNT=PL.map(p=>p.songs.length);
+const MODES=['Normal','Shuffle','Repeat all','Repeat one'];
+const FMIX=[0,4,2]; // 0 = off, else playlist index
+const DEVS=[
+ {id:'sonic',n:'Sonic Mini',s:'paired'},
+ {id:'loft',n:'Loft Speaker',s:'paired'},
+ {id:'office',n:'Office Buds',s:'paired'},
+ {id:'kitchen',n:'Kitchen Dot',s:'nearby',fail:true},
+ {id:'pocket',n:'Pocket Beam',s:'nearby'}];
+
+/* covers: drawn SVG, cached */
+const PAL=[['#c9a24a','#2b2118','#efe3c8','#8a5a2b'],['#3d5a5b','#e9d9b0','#d6a634','#1b2a2c'],['#a8472f','#efe3c8','#2b2118','#d6a634'],['#6e7f5a','#efe3c8','#2f3a2a','#c9a24a'],['#2f3b57','#d6a634','#efe3c8','#9db0c8'],['#d9c3a0','#7b3f2a','#2b2118','#c9a24a']];
+const coverCache={};
+function cover(seed){
+  if(coverCache[seed])return coverCache[seed];
+  const r=rng(seed),p=PAL[Math.floor(r()*PAL.length)],k=Math.floor(r()*4);
+  let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect width="200" height="200" fill="${p[0]}"/>`;
+  if(k===0){for(let i=0;i<6;i++){s+=`<circle cx="${100+(r()-.5)*30}" cy="${100+(r()-.5)*30}" r="${100-i*17}" fill="${i%2?p[2]:p[1]}"/>`}}
+  else if(k===1){const n=10+Math.floor(r()*6)*2;for(let i=0;i<n;i+=2){const a0=i/n*6.2832,a1=(i+1)/n*6.2832;s+=`<path d="M100 100L${100+150*Math.cos(a0)} ${100+150*Math.sin(a0)}L${100+150*Math.cos(a1)} ${100+150*Math.sin(a1)}Z" fill="${p[1]}"/>`}s+=`<circle cx="100" cy="100" r="30" fill="${p[2]}"/>`}
+  else if(k===2){for(let i=0;i<7;i++)s+=`<rect y="${100+i*16}" width="200" height="8" fill="${p[1]}"/>`;s+=`<circle cx="100" cy="80" r="44" fill="${p[2]}"/><rect y="124" width="200" height="80" fill="${p[3]}" opacity=".85"/>`}
+  else{s+=`<rect width="100" height="100" fill="${p[1]}"/><rect x="100" y="100" width="100" height="100" fill="${p[2]}"/><circle cx="50" cy="150" r="46" fill="${p[3]}"/><path d="M100 0a100 100 0 0 1 100 100H100Z" fill="${p[2]}"/>`}
+  s+='</svg>';
+  return coverCache[seed]='data:image/svg+xml,'+encodeURIComponent(s).replace(/'/g,'%27');
+}
+
+/* =========================================================== state */
+function mkState(){
+  return {
+    face:'music',stack:[],depth:0,
+    playing:true,pausedByTimer:false,track:{pl:1,i:1},pos:72,vol:62,volUntil:0,mode:0,angle:20,
+    bt:{devs:DEVS.map(d=>({...d})),conn:'sonic',connecting:null,fail:null},
+    timer:{active:false,running:false,phase:'focus',idx:0,rem:25*60,lens:{focus:25,short:5,long:15}},
+    breakPause:false,fmix:0,
+    set:{bright:1,chime:1,dim:true},
+    alert:null,toast:null,lastIn:0,lastTurn:0,mq:0
+  };
+}
+let S=mkState();
+const curList=st=>PL[st.track.pl].songs;
+const curSong=st=>curList(st)[st.track.i];
+const topL=st=>st.stack[st.stack.length-1];
+const PH={focus:'Focus',short:'Short break',long:'Long break'};
+const connName=st=>{const d=st.bt.devs.find(x=>x.id===st.bt.conn);return d?d.n:null};
+
+/* =========================================================== icons */
+const ic={
+ pause:(s,c)=>`<svg width="${s}" height="${s}" viewBox="0 0 16 16"><rect x="3" y="2" width="3.6" height="12" rx="1" fill="${c}"/><rect x="9.4" y="2" width="3.6" height="12" rx="1" fill="${c}"/></svg>`,
+ play:(s,c)=>`<svg width="${s}" height="${s}" viewBox="0 0 16 16"><path d="M4 2.5L13 8 4 13.5Z" fill="${c}" stroke="${c}" stroke-linejoin="round" stroke-width="1.5"/></svg>`,
+ note:(s,c)=>`<svg width="${s}" height="${s}" viewBox="0 0 16 16"><path d="M6 12V3l7-1.5v9" fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round"/><ellipse cx="4.4" cy="12" rx="2.2" ry="1.8" fill="${c}"/><ellipse cx="11.4" cy="10.5" rx="2.2" ry="1.8" fill="${c}"/></svg>`,
+ bt:(s,c)=>`<svg width="${s}" height="${s}" viewBox="0 0 16 16"><path d="M4 5l8 6-4 3.2V1.8L12 5 4 11" fill="none" stroke="${c}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>`,
+ btoff:(s,c)=>`<svg width="${s}" height="${s}" viewBox="0 0 16 16"><path d="M4 5l8 6-4 3.2V1.8L12 5 4 11" fill="none" stroke="${c}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/><path d="M2 14L14 2" stroke="${GOLD}" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+ shuffle:(s,c)=>`<svg width="${s}" height="${s}" viewBox="0 0 16 16"><path d="M1.5 4.5H4c3 0 4 7 7 7h3M1.5 11.5H4c1 0 1.8-1 2.5-2.2M9.5 6.2C10 5.2 10.7 4.5 12 4.5h2" fill="none" stroke="${c}" stroke-width="1.5" stroke-linecap="round"/><path d="M12.5 2.2l2.3 2.3-2.3 2.3M12.5 9.2l2.3 2.3-2.3 2.3" fill="none" stroke="${c}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+ rep:(s,c,one)=>`<svg width="${s}" height="${s}" viewBox="0 0 16 16"><path d="M3 8V6.5C3 5.4 3.9 4.5 5 4.5h8M13 8v1.5c0 1.1-.9 2-2 2H3" fill="none" stroke="${c}" stroke-width="1.5" stroke-linecap="round"/><path d="M11 2.5l2.3 2-2.3 2M5 9.5l-2.3 2 2.3 2" fill="none" stroke="${c}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>${one?`<text x="8" y="10" font-size="6" font-family="monospace" font-weight="700" text-anchor="middle" fill="${c}">1</text>`:''}</svg>`
+};
+const modeIcon=(m,c)=>m===1?ic.shuffle(14,c):m===2?ic.rep(14,c,0):m===3?ic.rep(14,c,1):'';
+
+/* =========================================================== drawing helpers */
+const P=(r,a)=>{const t=(a-90)*Math.PI/180;return[120+r*Math.cos(t),120+r*Math.sin(t)]};
+function arc(r,a0,a1,col,w,cap){
+  if(a1-a0<=.05)return'';if(a1-a0>=359.9)a1=a0+359.9;
+  const[x0,y0]=P(r,a0),[x1,y1]=P(r,a1);
+  return `<path d="M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 ${(a1-a0)>180?1:0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="${cap||'round'}"/>`;
+}
+const svgO=b=>`<svg class="g" width="240" height="240" viewBox="0 0 240 240">${b}</svg>`;
+function T(cls,y,s,o){o=o||{};
+  return `<div class="t ${cls}${o.mq?' mq':''}" style="top:${y}px;${o.w?`left:${(240-o.w)/2}px;width:${o.w}px;`:''}${o.c?`color:${o.c};`:''}${o.op!=null?`opacity:${o.op};`:''}">${o.mq?`<span class="mqi">${esc(s)}</span>`:esc(s)}</div>`;
+}
+
+/* =========================================================== faces */
+function phaseCol(t){return t.phase==='focus'?GOLD:SAGE}
+function faceMusic(st,now){
+  const tr=curSong(st),conn=!!st.bt.conn,T_=st.timer;
+  const frac=clamp(st.pos/tr.d,0,1);
+  let h=svgO(`<circle cx="120" cy="120" r="114" fill="none" stroke="#352d22" stroke-width="4"/>${arc(114,0,360*frac,GOLD,4,'butt')}<circle cx="120" cy="120" r="106" fill="#0a0806"/>`);
+  h+=`<div class="art${conn?'':' off'}${st.playing?'':' ps'}" style="background-image:url('${cover(tr.seed)}')"></div>`;
+  h+=svgO(`<circle cx="120" cy="120" r="64" fill="none" stroke="rgba(10,8,6,.22)"/><circle cx="120" cy="120" r="84" fill="none" stroke="rgba(10,8,6,.22)"/><circle cx="120" cy="120" r="7" fill="#0a0806" stroke="${CREAM}" stroke-opacity=".7"/>`);
+  // chips
+  const chips=[];
+  if(!conn)chips.push(ic.btoff(16,CREAM));
+  if(st.mode)chips.push(modeIcon(st.mode,GOLD));
+  chips.forEach((c,i)=>{const x=120-(chips.length-1)*15+i*30-12;h+=`<div class="chip" style="left:${x}px;top:28px">${c}</div>`});
+  if(!st.playing&&conn||(!conn&&0))h+=`<div class="chip" style="left:92px;top:60px;width:56px;height:56px">${ic.pause(24,CREAM)}</div>`;
+  // band
+  h+=`<div class="band"></div>`;
+  if(!conn){
+    h+=T('s18',154,'No speaker',{w:160,c:CREAM})+T('s12',174,'waiting for '+(st.bt.devs[0].n),{w:160,c:GOLD});
+  }else{
+    h+=T('s18',154,tr.t,{w:160,mq:1,c:CREAM})+T('s12',174,mmss(st.pos)+' \u00b7 '+tr.a,{w:160,c:'#cdbd98'});
+  }
+  // timer trace
+  if(T_.active){
+    const col=phaseCol(T_);
+    h+=`<div class="pill${T_.phase==='focus'?'':' break'}" style="${T_.running?'':'color:#a99a7c'}">${T_.running?`<svg width="8" height="8"><circle cx="4" cy="4" r="3.5" fill="${col}"/></svg>`:ic.pause(10,col)}${mmssUp(T_.rem)}</div>`;
+  }
+  return h;
+}
+function faceFocus(st,now){
+  const T_=st.timer,col=phaseCol(T_),tr=curSong(st),conn=!!st.bt.conn;
+  const total=T_.lens[T_.phase]*60,frac=T_.active?clamp(T_.rem/total,0,1):1;
+  const paused=T_.active&&!T_.running;
+  let ticks='';for(let i=0;i<12;i++){const[a,b]=P(103,i*30),[c,d]=P(108,i*30);ticks+=`<line x1="${a.toFixed(1)}" y1="${b.toFixed(1)}" x2="${c.toFixed(1)}" y2="${d.toFixed(1)}" stroke="#4a3f2f" stroke-width="2"/>`}
+  let h=svgO(`<circle cx="120" cy="120" r="113" fill="none" stroke="#2b241b" stroke-width="6"/>${arc(113,0,360*frac,paused?'#8a7442':col,6,'butt')}${ticks}`);
+  // dots
+  let dots='';const done=!T_.active?0:(T_.phase==='focus'?T_.idx-1:T_.idx);
+  for(let i=0;i<4;i++){const x=90+i*20;
+    if(T_.phase==='long'&&T_.active||i<done)dots+=`<circle cx="${x}" cy="168" r="5" fill="${col}"/>`;
+    else if(T_.active&&T_.phase==='focus'&&i===T_.idx-1)dots+=`<circle cx="${x}" cy="168" r="4" fill="none" stroke="${col}" stroke-width="2"/>`;
+    else dots+=`<circle cx="${x}" cy="168" r="4" fill="none" stroke="#5c4f3a" stroke-width="1.5"/>`}
+  h+=svgO(dots);
+  const label=T_.active?PH[T_.phase]:'Focus';
+  h+=T('s14 caps',64,label,{c:paused?'#a99a7c':col,w:170});
+  h+=T('s56',116,T_.active?mmssUp(T_.rem):T_.lens.focus+':00',{c:paused?'#a99a7c':CREAM});
+  const hint=!T_.active?'push to start':paused?'paused \u00b7 push to resume':'';
+  if(hint)h+=T('s12',148,hint,{c:DIM,w:170});
+  // song line
+  let icon,txt,c2=CREAM;
+  if(!conn){icon=ic.btoff(14,'#cdbd98');txt='No speaker';c2='#a99a7c'}
+  else if(!st.playing){icon=ic.pause(12,'#cdbd98');txt=tr.t;c2='#a99a7c'}
+  else{icon=ic.note(14,GOLD);txt=tr.t}
+  h+=`<div class="line" style="top:198px;color:${c2}">${icon}<span>${esc(txt)}</span></div>`;
+  return h;
+}
+function alertScreen(st,now){
+  const a=st.alert,bg=a.gold?GOLD:CREAM,pulse=Math.floor(now/500)%2;
+  let h=svgO(`<rect width="240" height="240" fill="${bg}"/><circle cx="120" cy="120" r="113" fill="none" stroke="${INK}" stroke-width="${pulse?8:3}"/>`);
+  h+=T('s14 caps',64,a.tag,{c:INK,w:176})+T('s56',116,a.big,{c:INK,w:200})+T('s14',160,a.sub,{c:INK,w:176});
+  if(a.nospk)h+=T('s12',180,'no speaker: screen only',{c:INK,w:184});
+  h+=T('s12',202,'press any control',{c:'#5c4a1c',w:130});
+  return h;
+}
+
+/* =========================================================== wheel + layers */
+function rowsFor(st,L){
+  const T_=st.timer;
+  switch(L.k){
+  case'menu':return[
+    {t:'Songs',s:PL[st.track.pl].name},
+    {t:'Play mode',s:MODES[st.mode]},
+    {t:'Timer',s:T_.active?PH[T_.phase]+' '+mmssUp(T_.rem):'Idle \u00b7 '+T_.lens.focus+' / '+T_.lens.short+' / '+T_.lens.long},
+    {t:'Bluetooth',s:connName(st)||'Not connected'},
+    {t:'Settings',s:'Battery 78%'}];
+  case'pl':return[{t:'Shuffle all',s:PL[0].songs.length+' songs, random order',sp:1}].concat(PL.map((p,i)=>({t:p.name,s:p.songs.length+' songs'+(i===st.track.pl?' \u00b7 playing':''),pl:i,now:i===st.track.pl})));
+  case'songs':{const p=PL[L.pl];return[{t:'Shuffle play',s:'random order in '+p.name,sp:1}].concat(p.songs.map((x,i)=>{const now=(st.track.pl===L.pl&&st.track.i===i);return{t:x.t,s:(now?'Playing now \u00b7 ':'')+mmss(x.d)+' \u00b7 '+x.a,song:i,now}}))}
+  case'timer':{const r=[];
+    if(T_.active){r.push({t:'Skip phase',s:T_.phase==='focus'?'Go to '+(T_.idx>=4?'long break':'short break'):T_.phase==='long'?'Finish the cycle':'Start focus '+(T_.idx+1)});r.push({t:'End session',s:'Back to '+T_.lens.focus+':00'})}
+    r.push({t:'Focus',s:T_.lens.focus+' min',ed:'focus'},{t:'Short break',s:T_.lens.short+' min',ed:'short'},{t:'Long break',s:T_.lens.long+' min \u00b7 every 4th',ed:'long'},
+      {t:'In breaks',s:st.breakPause?'Pause the music':'Keep music playing',bp:1},
+      {t:'Focus mix',s:st.fmix?'Starts '+PL[FMIX[st.fmix]].name:'Off \u00b7 keep my music',fm:1});
+    return r}
+  case'bt':return st.bt.devs.map(d=>({t:d.n,s:st.bt.connecting===d.id?'Connecting\u2026':st.bt.fail===d.id?"Couldn't connect":st.bt.conn===d.id?'Connected':d.s==='paired'?'Paired':'Nearby',dev:d.id,now:st.bt.conn===d.id}));
+  case'set':return[
+    {t:'Brightness',s:['Low','Medium','High'][st.set.bright],k:'bright'},
+    {t:'Chime',s:['Off','Soft','Loud'][st.set.chime],k:'chime'},
+    {t:'Desk dim',s:st.set.dim?'On: dims Focus when idle':'Off',k:'dim'},
+    {t:'Battery',s:'78%',k:'bat'},
+    {t:'About',s:'Faces mock v1',k:'about'}];
+  }
+  return[];
+}
+const HDR={menu:'MENU',bt:'BLUETOOTH',set:'SETTINGS',timer:'TIMER',pl:'SONGS'};
+function wheel(st,L,now){
+  const rows=rowsFor(st,L),n=rows.length,sel=clamp(L.sel,0,n-1);
+  let hdr=L.k==='songs'?PL[L.pl].name.toUpperCase():HDR[L.k];
+  let h=svgO(`<line x1="34" y1="92" x2="206" y2="92" stroke="${GOLD}" stroke-opacity=".7"/><line x1="34" y1="156" x2="206" y2="156" stroke="${GOLD}" stroke-opacity=".7"/>`+
+    (n>5?arc(112,55,125,'#352d22',3,'round')+arc(112,55+70*(sel/(n-1))-4,55+70*(sel/(n-1))+4,GOLD,4,'round'):''));
+  h+=T('s12 caps',18,hdr,{c:GOLD,w:112});
+  for(let d=-2;d<=2;d++){const i=sel+d;if(i<0||i>=n)continue;const r=rows[i],c=r.now?GOLD:CREAM;
+    if(d===0){
+      const big=(L.k==='songs');
+      h+=T(big?'s18':'s28',big?114:112,r.t,{c:r.now?GOLD:CREAM,w:196,mq:1});
+      h+=T('s12',big?136:140,r.s,{c:r.now?GOLD:'#cdbd98',w:196,mq:1});
+    }else if(Math.abs(d)===1){
+      h+=T('s14',d<0?62:184,r.t,{c:r.now?GOLD:CREAM,w:172,op:.62});
+    }else{
+      h+=T('s12',d<0?36:208,r.t,{c:r.now?GOLD:CREAM,w:130,op:.32});
+    }}
+  const toast=st.toast&&st.toast.until>now?st.toast.text:null;
+  h+=T('s12',226,toast||'hold: back',{c:toast?GOLD:DIM,w:104});
+  return h;
+}
+function editScreen(st,L,now){
+  const T_=st.timer,v=T_.lens[L.which],E=EDIT[L.which];
+  const frac=(v-E.min)/(E.max-E.min);
+  let h=svgO(`${arc(113,0,359.9,'#2b241b',6,'butt')}${arc(113,0,Math.max(6,360*frac),L.which==='focus'?GOLD:SAGE,6,'butt')}`);
+  h+=T('s14 caps',64,PH[L.which]+' length',{c:L.which==='focus'?GOLD:SAGE,w:170});
+  h+=T('s56',118,String(v),{c:CREAM});
+  h+=T('s14',156,'minutes',{c:'#cdbd98'});
+  h+=T('s12',188,'turn: change',{c:DIM})+T('s12',204,'push: save',{c:DIM});
+  if(T_.active&&T_.phase===L.which)h+=T('s12',222,'applies to next one',{c:DIM,w:120});
+  return h;
+}
+const EDIT={focus:{min:5,max:90},short:{min:1,max:30},long:{min:5,max:60}};
+
+function volOverlay(st,onMusic){
+  const v=st.vol;
+  let h=svgO(`<circle cx="120" cy="120" r="114" fill="${INK}" fill-opacity="${onMusic?.93:1}"/>${arc(88,225,495,'#352d22',8,'round')}${arc(88,225,225+270*v/100,GOLD,8,'round')}`);
+  h+=T('s56',116,String(v),{c:CREAM})+T('s12 caps',152,'volume',{c:'#cdbd98'});
+  return h;
+}
+
+function screenHTML(st,now){
+  if(st.alert)return`<div class="sc">${alertScreen(st,now)}</div>`;
+  const L=topL(st);let b;
+  if(L){b=L.k==='edit'?editScreen(st,L,now):wheel(st,L,now)}
+  else{b=st.face==='music'?faceMusic(st,now):faceFocus(st,now);if(st.volUntil>now)b+=volOverlay(st,st.face==='music')}
+  return`<div class="sc">${b}</div>`;
+}
+function mqPos(t,ov){const sp=30,pa=1.2;const cyc=2*(pa+ov/sp);t=(t/1000)%cyc;
+  if(t<pa)return 0;t-=pa;if(t<ov/sp)return t*sp;t-=ov/sp;if(t<pa)return ov;t-=pa;return Math.max(0,ov-t*sp)}
+function paint(el,st,now,live){
+  const h=screenHTML(st,now);
+  const dep=st.alert?-1:st.stack.length,key=st.alert?'alert':(topL(st)?topL(st).k:st.face);
+  if(el._h!==h){
+    el.innerHTML=h;el._h=h;
+    if(live&&el._key!==undefined&&el._key!==key){
+      const sc=el.firstChild;let dir='r';
+      if(el._dep>=0&&dep>=0){if(dep<el._dep)dir='l';else if(dep===el._dep)dir=st.face==='focus'?'r':'l'}
+      sc.classList.add('enter-'+dir)}
+    el._key=key;el._dep=dep;
+  }
+  const art=el.querySelector('.art');if(art)art.style.transform=`rotate(${(st.angle%360).toFixed(1)}deg)`;
+  if(live)el.querySelectorAll('.t.mq').forEach(p=>{const c=p.firstChild;if(!c)return;const ov=c.offsetWidth-p.clientWidth;
+    c.style.transform=ov>2?`translateX(${-mqPos(now-st.mq,ov).toFixed(1)}px)`:'';});
+}
+
+/* =========================================================== logic */
+function setAudio(t){$('#audio').textContent=t}
+function playSong(st,pl,i){st.track={pl,i};st.pos=0;st.playing=true;st.pausedByTimer=false;st.mq=performance.now()}
+function randIdx(st){const n=curList(st).length;if(n<2)return 0;let j;do{j=Math.floor(Math.random()*n)}while(j===st.track.i);return j}
+function advance(st,auto){
+  const n=curList(st).length;
+  if(auto&&st.mode===3){st.pos=0;return}
+  if(st.mode===1){st.track.i=randIdx(st);st.pos=0}
+  else if(st.track.i+1<n){st.track.i++;st.pos=0}
+  else if(auto&&st.mode===0){st.pos=0;st.playing=false}
+  else{st.track.i=0;st.pos=0}
+  st.mq=performance.now();
+}
+function back(st){if(st.pos>3){st.pos=0}else{st.track.i=(st.track.i-1+curList(st).length)%curList(st).length;st.pos=0}st.mq=performance.now()}
+function closeAll(st,face){st.stack=[];st.face=face||'music'}
+function toast(st,t){st.toast={text:t,until:performance.now()+1600}}
+function startSession(st){
+  const T_=st.timer;T_.active=true;T_.running=true;T_.phase='focus';T_.idx=1;T_.rem=T_.lens.focus*60;
+  if(st.fmix&&st.track.pl!==FMIX[st.fmix]){playSong(st,FMIX[st.fmix],0)}
+}
+function endSession(st){const T_=st.timer;T_.active=false;T_.running=false;T_.phase='focus';T_.idx=0;T_.rem=T_.lens.focus*60;
+  if(st.pausedByTimer){st.playing=true;st.pausedByTimer=false}}
+function nextPhase(st,manual){
+  const T_=st.timer,prev=T_.phase;let a=null;const spk=!!st.bt.conn;
+  if(prev==='focus'){
+    const longB=T_.idx>=4;T_.phase=longB?'long':'short';T_.rem=T_.lens[T_.phase]*60;
+    const pz=st.breakPause&&st.playing;if(pz){st.playing=false;st.pausedByTimer=true}
+    a={tag:'FOCUS '+T_.idx+' DONE',big:'Break',sub:T_.lens[T_.phase]+' min'+(longB?' \u00b7 long':'')+(pz?' \u00b7 music paused':''),gold:0};
+  }else if(prev==='long'){
+    endSession(st);
+    a={tag:'4 OF 4 DONE',big:'Done',sub:'Timer is reset',gold:0};
+  }else{
+    T_.phase='focus';T_.idx++;T_.rem=T_.lens.focus*60;
+    if(st.pausedByTimer){st.playing=true;st.pausedByTimer=false}
+    a={tag:'BREAK OVER',big:'Focus',sub:'Session '+T_.idx+' of 4 \u00b7 '+T_.lens.focus+' min',gold:1};
+  }
+  T_.running=T_.active;
+  if(!manual){a.nospk=!spk;st.alert=a;
+    setAudio(spk?'Chime mixed over the music (music ducked for about 2 s)'+(st.breakPause&&prev==='focus'?', then music pauses for the break.':'.'):'No speaker connected: nothing played. The screen alert stays up until you press a control.');}
+}
+function timerPush(st){const T_=st.timer;if(!T_.active)startSession(st);else T_.running=!T_.running}
+
+function input(type,d){
+  const st=S,now=performance.now();st.lastIn=now;
+  if(st.alert){st.alert=null;return}
+  const L=topL(st);
+  switch(type){
+  case'turn':{
+    if(!L){st.vol=clamp(st.vol+d*2,0,100);st.volUntil=now+1500;break}
+    if(L.k==='edit'){const E=EDIT[L.which],T_=st.timer,fast=now-st.lastTurn<90;
+      T_.lens[L.which]=clamp(T_.lens[L.which]+d*(fast?5:1),E.min,E.max);
+      if(!T_.active&&L.which==='focus')T_.rem=T_.lens.focus*60;break}
+    const rows=rowsFor(st,L),fast=(now-st.lastTurn<90&&rows.length>12);
+    L.sel=clamp(L.sel+d*(fast?4:1),0,rows.length-1);st.mq=now;break}
+  case'pturn':
+    if(!L){st.face=st.face==='music'?'focus':'music'}
+    break;
+  case'hold':
+    if(!L)st.stack.push({k:'menu',sel:st.face==='focus'?2:0,from:st.face});
+    else st.stack.pop();
+    st.mq=now;break;
+  case'push':push(st,L,now);break;
+  case'next':advance(st,false);break;
+  case'prev':back(st);break;
+  case'seek':st.pos=clamp(st.pos+d*8,0,curSong(st).d-1);break;
+  }
+  if(type==='next'||type==='prev'){if(L)toast(st,'now: '+curSong(st).t)}
+  st.lastTurn=(type==='turn')?now:st.lastTurn;
+}
+function push(st,L,now){
+  const T_=st.timer;
+  if(!L){if(st.face==='music'){st.playing=!st.playing;st.pausedByTimer=false}else timerPush(st);return}
+  const rows=rowsFor(st,L),r=rows[clamp(L.sel,0,rows.length-1)];
+  switch(L.k){
+  case'menu':
+    if(L.sel===0)st.stack.push({k:'pl',sel:0});
+    else if(L.sel===1){st.mode=(st.mode+1)%4;toast(st,MODES[st.mode])}
+    else if(L.sel===2)st.stack.push({k:'timer',sel:0});
+    else if(L.sel===3){const i=st.bt.devs.findIndex(x=>x.id===st.bt.conn);st.stack.push({k:'bt',sel:Math.max(0,i)})}
+    else st.stack.push({k:'set',sel:0});
+    break;
+  case'pl':
+    if(r.sp){st.mode=1;playSong(st,0,Math.floor(Math.random()*PL[0].songs.length));closeAll(st,'music')}
+    else st.stack.push({k:'songs',pl:r.pl,sel:(st.track.pl===r.pl?st.track.i+1:1)});
+    break;
+  case'songs':
+    if(r.sp){st.mode=1;playSong(st,L.pl,Math.floor(Math.random()*PL[L.pl].songs.length));closeAll(st,'music')}
+    else{if(!(st.track.pl===L.pl&&st.track.i===r.song))playSong(st,L.pl,r.song);closeAll(st,'music')}
+    break;
+  case'timer':
+    if(r.t==='Skip phase'){nextPhase(st,true);closeAll(st,'focus')}
+    else if(r.t==='End session'){endSession(st);closeAll(st,'focus')}
+    else if(r.ed)st.stack.push({k:'edit',which:r.ed,sel:0});
+    else if(r.bp)st.breakPause=!st.breakPause;
+    else if(r.fm)st.fmix=(st.fmix+1)%FMIX.length;
+    break;
+  case'edit':st.stack.pop();break;
+  case'bt':{
+    const dv=st.bt.devs.find(x=>x.id===r.dev);if(st.bt.connecting)break;
+    if(st.bt.conn===dv.id){st.bt.conn=null;st.bt.fail=null;setAudio('Speaker disconnected: audio stops, record shows "No speaker".')}
+    else{st.bt.connecting=dv.id;st.bt.fail=null;
+      setTimeout(()=>{st.bt.connecting=null;if(dv.fail){st.bt.fail=dv.id}else{st.bt.conn=dv.id;setAudio('Connected to '+dv.n+'.')}},1800)}
+    break}
+  case'set':
+    if(r.k==='bright')st.set.bright=(st.set.bright+1)%3;
+    else if(r.k==='chime')st.set.chime=(st.set.chime+1)%3;
+    else if(r.k==='dim')st.set.dim=!st.set.dim;
+    break;
+  }
+}
+
+/* =========================================================== legend */
+function legendFor(st){
+  const T_=st.timer,L=topL(st);
+  const np='Next song (hold: scan forward)',pp='Previous song (hold: scan back)';
+  let o;
+  if(st.alert)return{Turn:'Dismiss the alert',Push:'Dismiss the alert',Hold:'Dismiss the alert','Push + turn':'Dismiss the alert','NEXT':'Dismiss the alert','PREV':'Dismiss the alert'};
+  if(!L&&st.face==='music')o=['Volume','Play / pause','Open menu','Flip to Focus'];
+  else if(!L)o=['Volume',!T_.active?'Start focus session':T_.running?'Pause timer':'Resume timer','Open menu','Flip to Music'];
+  else if(L.k==='edit')o=['Change minutes','Save and back','Save and back','-'];
+  else if(L.k==='menu')o=['Move','Open row (Play mode: change)','Close menu','-'];
+  else if(L.k==='pl')o=['Move (quick: x4)','Open / Shuffle all','Back to menu','-'];
+  else if(L.k==='songs')o=['Move (quick: x4)','Play song, return to Music','Back to playlists','-'];
+  else if(L.k==='timer')o=['Move','Do / edit / toggle','Back to menu','-'];
+  else if(L.k==='bt')o=['Move','Connect / disconnect','Back to menu','-'];
+  else o=['Move','Change value','Back to menu','-'];
+  return{Turn:o[0],Push:o[1],Hold:o[2],'Push + turn':o[3],NEXT:np,PREV:pp};
+}
+let lastLegend='';
+function updLegend(){
+  const l=legendFor(S),s=JSON.stringify(l);if(s===lastLegend)return;lastLegend=s;
+  $('#legend').innerHTML=Object.entries(l).map(([k,v])=>`<tr><td>${k}</td><td>${esc(v)}</td></tr>`).join('');
+}
+
+/* =========================================================== controls */
+const speedEl=$('#speed');
+const K={down:false,fired:false,used:false,t:null};
+function knobDown(){if(K.down)return;K.down=true;K.fired=false;K.used=false;$('#knob').classList.add('down');
+  K.t=setTimeout(()=>{if(K.down&&!K.used){K.fired=true;input('hold')}},650)}
+function knobUp(){if(!K.down)return;K.down=false;clearTimeout(K.t);$('#knob').classList.remove('down');if(!K.fired&&!K.used)input('push')}
+let knobAng=0;
+function turn(d,pushed){
+  knobAng+=d*24;$('#knobi').style.transform=`rotate(${knobAng}deg)`;
+  if(pushed||K.down){K.used=true;clearTimeout(K.t);input('pturn',d)}else input('turn',d);
+}
+const B={next:{down:false,fired:false,t:null,iv:null},prev:{down:false,fired:false,t:null,iv:null}};
+function btnDown(w){const b=B[w];if(b.down)return;b.down=true;b.fired=false;$('#b'+(w==='next'?'Next':'Prev')).classList.add('down');
+  b.t=setTimeout(()=>{b.fired=true;const d=w==='next'?1:-1;input('seek',d);b.iv=setInterval(()=>input('seek',d),250)},650)}
+function btnUp(w){const b=B[w];if(!b.down)return;b.down=false;clearTimeout(b.t);clearInterval(b.iv);$('#b'+(w==='next'?'Next':'Prev')).classList.remove('down');if(!b.fired)input(w)}
+function bind(el,dn,up){el.addEventListener('pointerdown',e=>{e.preventDefault();dn()});['pointerup','pointerleave','pointercancel'].forEach(ev=>el.addEventListener(ev,up))}
+bind($('#bNext'),()=>btnDown('next'),()=>btnUp('next'));
+bind($('#bPrev'),()=>btnDown('prev'),()=>btnUp('prev'));
+bind($('#knob'),knobDown,knobUp);
+let wacc=0;
+$('#case').addEventListener('wheel',e=>{e.preventDefault();wacc+=e.deltaY;while(Math.abs(wacc)>=40){const d=wacc>0?1:-1;wacc-=d*40;turn(d,e.shiftKey)}},{passive:false});
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'&&e.target.type!=='checkbox')return;
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();turn(e.key==='ArrowRight'?1:-1,e.shiftKey||K.down)}
+  else if(e.key==='Enter'){e.preventDefault();if(!e.repeat)knobDown()}
+  else if(e.key==='ArrowUp'){e.preventDefault();if(!e.repeat)btnDown('next')}
+  else if(e.key==='ArrowDown'){e.preventDefault();if(!e.repeat)btnDown('prev')}
+});
+document.addEventListener('keyup',e=>{
+  if(e.key==='Enter')knobUp();else if(e.key==='ArrowUp')btnUp('next');else if(e.key==='ArrowDown')btnUp('prev');
+});
+// click tools
+const tools=[['Turn \u21b6',()=>turn(-1)],['Turn \u21b7',()=>turn(1)],['Push',()=>{knobDown();knobUp()}],['Hold',()=>input('hold')],['Push+turn \u21b6',()=>turn(-1,true)],['Push+turn \u21b7',()=>turn(1,true)],['NEXT',()=>input('next')],['PREV',()=>input('prev')]];
+tools.forEach(([n,f])=>{const b=document.createElement('button');b.textContent=n;b.onclick=f;$('#tools').appendChild(b)});
+
+/* =========================================================== loop */
+let last=performance.now();
+function step(){
+  const now=performance.now(),raw=now-last,dt=Math.min(raw,250);last=now;const st=S,T_=st.timer;
+  if(st.playing&&st.bt.conn){
+    st.pos+=dt/1000;st.angle+=dt/1000*45;
+    if(st.pos>=curSong(st).d)advance(st,true);
+  }
+  if(T_.running){T_.rem-=Math.min(raw,3000)/1000*(speedEl.checked?60:1);if(T_.rem<=0)nextPhase(st,false)}
+}
+setInterval(step,100);
+function tick(now){
+  const st=S,T_=st.timer;
+  const dim=st.set.dim&&st.face==='focus'&&!topL(st)&&T_.running&&!st.alert&&now-st.lastIn>45000;
+  $('#disp').classList.toggle('dim',dim);
+  paint($('#scr'),st,now,true);
+  updLegend();
+  $('#state').textContent=`face ${st.face} | layers ${st.stack.map(l=>l.k).join('>')||'-'} | timer ${T_.active?PH[T_.phase]+' '+T_.idx+' '+(T_.running?'run':'paused')+' '+mmssUp(T_.rem):'idle'} | mode ${MODES[st.mode]} | spk ${connName(st)||'none'}`;
+  requestAnimationFrame(tick);
+}
+
+/* =========================================================== screens (sheet + goto) */
+const SCREENS=[
+ ['music-playing','Music face. Record spins, gold ring shows song progress, title and time on a dark label. No timer running, so no pill.',s=>{}],
+ ['music-timer','Music face with a focus session running: the pill at the bottom shows time left. The shuffle mark shows the play mode.',s=>{s.timer={...s.timer,active:true,running:true,phase:'focus',idx:2,rem:18*60+24};s.mode=1;s.pos=131}],
+ ['music-paused','Paused: record stops and dims, pause mark in the middle. A break is running (sage pill).',s=>{s.playing=false;s.timer={...s.timer,active:true,running:true,phase:'short',idx:2,rem:3*60+10};s.pos=54;s.track={pl:1,i:4}}],
+ ['music-no-speaker','Waiting for speaker: the record is grey and still, the label says so, and the Bluetooth mark with a slash shows at the top.',s=>{s.bt.conn=null}],
+ ['music-volume','Turning the knob shows the volume over the record for 1.5 s. The ring is volume, not progress, while it shows.',s=>{s.volUntil=1e12;s.vol=74}],
+ ['focus-idle','Focus face, nothing started. The length is big, four empty session dots, and the song underneath.',s=>{s.face='focus'}],
+ ['focus-running','Focus face running. Time readable across a desk; ring runs down; dots show session 2 of 4; the song stays visible.',s=>{s.face='focus';s.timer={...s.timer,active:true,running:true,phase:'focus',idx:2,rem:18*60+24}}],
+ ['focus-paused','Paused: time and ring turn dim, and the line under the time says how to resume.',s=>{s.face='focus';s.timer={...s.timer,active:true,running:false,phase:'focus',idx:2,rem:11*60+7}}],
+ ['focus-break','Short break, in sage. Dots show 2 sessions done. Music is paused by the "pause in breaks" option.',s=>{s.face='focus';s.playing=false;s.timer={...s.timer,active:true,running:true,phase:'short',idx:2,rem:3*60+41}}],
+ ['alert-break','Phase-end alert after focus: whole screen cream, fat rim that blinks. Chime plays in the headphones.',s=>{s.face='focus';s.timer={...s.timer,active:true,running:true,phase:'short',idx:2,rem:300};s.alert={tag:'FOCUS 2 DONE',big:'Break',sub:'5 min',gold:0}}],
+ ['alert-focus-no-speaker','Break over, no speaker connected: gold screen, and it says nothing played. It stays until a control is pressed.',s=>{s.face='focus';s.bt.conn=null;s.timer={...s.timer,active:true,running:true,phase:'focus',idx:3,rem:1500};s.alert={tag:'BREAK OVER',big:'Focus',sub:'Session 3 of 4',gold:1,nospk:1}}],
+ ['menu','The one menu. Opens on Songs from Music, or on Timer from Focus. Each row shows its current value.',s=>{s.stack=[{k:'menu',sel:0}]}],
+ ['menu-timer','Menu opened from the Focus face while a session runs: it lands on Timer and shows the time left.',s=>{s.face='focus';s.timer={...s.timer,active:true,running:true,phase:'focus',idx:2,rem:18*60+24};s.stack=[{k:'menu',sel:2}]}],
+ ['playlists','Playlists wheel. "Shuffle all" is the first row. The music keeps playing while you browse.',s=>{s.stack=[{k:'menu',sel:0},{k:'pl',sel:3}]}],
+ ['songs','Songs wheel, 44 songs. The scroll mark is at the right rim. The long title scrolls slowly on the device.',s=>{s.stack=[{k:'menu',sel:0},{k:'pl',sel:1},{k:'songs',pl:1,sel:5}]}],
+ ['timer','Timer list. Skip and End only appear while a session exists.',s=>{s.timer={...s.timer,active:true,running:true,phase:'focus',idx:2,rem:18*60+24};s.stack=[{k:'menu',sel:2},{k:'timer',sel:0}]}],
+ ['timer-length','Setting a length with the knob. Push or hold saves.',s=>{s.stack=[{k:'menu',sel:2},{k:'timer',sel:0},{k:'edit',which:'focus',sel:0}]}],
+ ['bluetooth','Bluetooth: five devices, the connected one in gold. Push connects or disconnects.',s=>{s.stack=[{k:'menu',sel:3},{k:'bt',sel:1}]}],
+ ['bluetooth-connecting','Connecting to a device.',s=>{s.bt.connecting='loft';s.stack=[{k:'menu',sel:3},{k:'bt',sel:1}]}],
+ ['settings','Settings: a short list. Push changes the value in place.',s=>{s.stack=[{k:'menu',sel:4},{k:'set',sel:2}]}]
+];
+const FRAME_NOW=250; // blink phase for frames
+function stateFor(name){const s=mkState();const f=SCREENS.find(x=>x[0]===name);if(f)f[2](s);return s}
+function buildSheet(){
+  SCREENS.forEach(([name,cap])=>{
+    const st=stateFor(name);
+    const d=document.createElement('div');d.className='fr';
+    d.innerHTML=`<div class="ring"><div class="scr static"></div></div><b>${name}</b><span class="cap">${esc(cap)}</span>`;
+    $('#sheet').appendChild(d);
+    const sc=d.querySelector('.scr');
+    // frames: rotate art a little for a still; long titles clipped with ellipsis
+    paint(sc,st,FRAME_NOW,false);
+  });
+}
+window.mock={
+  screens:SCREENS.map(x=>x[0]),
+  goto(name){const o=S;const s=stateFor(name);s.bt.devs=s.bt.devs;S=s;S.lastIn=performance.now();
+    S.volUntil=S.volUntil>1e11?performance.now()+60000:0;speedEl.checked=false;updLegend();return name},
+  get state(){return S}
+};
+
+/* =========================================================== flow map */
+(function(){
+  const svg=$('#flowsvg');let o='';
+  o+=`<defs><marker id="ah" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0L9 4.5 0 9Z" fill="#2a2217"/></marker><marker id="ahs" markerWidth="9" markerHeight="9" refX="1" refY="4.5" orient="auto-start-reverse"><path d="M0 0L9 4.5 0 9Z" fill="#2a2217"/></marker></defs>`;
+  const box=(x,y,w,h,t,s,k)=>{k=k||'';o+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="${k==='face'?'#17130e':k==='alert'?'#d6a634':'#efe6cf'}" stroke="#2a2217" stroke-width="2"${k==='alert'?' stroke-dasharray="6 4"':''}/><text x="${x+w/2}" y="${y+h/2-(s?3:-5)}" text-anchor="middle" font-family="Fraunces,Georgia,serif" font-size="20" font-weight="600" fill="${k==='face'?'#efe3c8':'#17130e'}">${t}</text>${s?`<text x="${x+w/2}" y="${y+h/2+17}" text-anchor="middle" font-family="DM Mono,monospace" font-size="12" fill="${k==='face'?'#d6a634':'#5c4f3a'}">${s}</text>`:''}`};
+  const ln=(d,dash,both)=>{o+=`<path d="${d}" fill="none" stroke="#2a2217" stroke-width="2" ${dash?'stroke-dasharray="7 5"':''} marker-end="url(#ah)" ${both?'marker-start="url(#ahs)"':''}/>`};
+  const tx=(x,y,t,a)=>{o+=`<text x="${x}" y="${y}" text-anchor="${a||'middle'}" font-family="DM Mono,monospace" font-size="12" fill="#2a2217">${t}</text>`};
+  box(300,18,200,56,'Phase-end alert','covers either face','alert');
+  box(60,150,210,72,'Music face','record, ring, timer pill','face');
+  box(530,150,210,72,'Focus face','timer, dots, song','face');
+  ln('M270 186H530',0,1);tx(400,176,'push + turn');tx(400,208,'(flip, both ways)');
+  ln('M400 74V150',1);tx(410,114,'phase ends','start');
+  box(300,300,200,64,'Menu','opens on Songs or Timer');
+  ln('M165 222L330 300',0,1);tx(206,268,'hold',  'end');tx(290,298,'','end');
+  ln('M635 222L470 300',0,1);tx(612,268,'hold','start');
+  tx(560,400,'hold = back, push = in','start');
+  box(40,430,170,64,'Playlists','Shuffle all first');
+  box(240,430,170,64,'Timer','skip, end, lengths');
+  box(440,430,170,64,'Bluetooth','5 devices');
+  box(640,430,170,64,'Settings','4 values');
+  ln('M340 364L125 430');ln('M380 364L325 430');ln('M420 364L525 430');ln('M460 364L725 430');
+  box(40,560,170,64,'Songs','shuffle row, then songs');
+  box(240,560,170,64,'Length edit','turn, push saves');
+  ln('M125 494V560');ln('M325 494V560');
+  ln('M40 592H14V186H60',1);
+  o+=`<text transform="translate(26 400) rotate(-90)" text-anchor="middle" font-family="DM Mono,monospace" font-size="12" fill="#2a2217">pick a song or a Shuffle row: plays, returns to Music</text>`;
+  tx(600,560,'Timer: Skip phase and End session','start');tx(600,578,'return to the Focus face','start');
+  tx(600,610,'NEXT / PREV: song skip on every screen','start');
+  svg.innerHTML=o;
+})();
+
+/* =========================================================== start */
+buildSheet();
+S.lastIn=performance.now();
+requestAnimationFrame(tick);
+window.addEventListener('error',e=>{window.__errs=(window.__errs||[]).concat(e.message)});
+
+/* =========================================================== self-test (?selftest) */
+if(location.search.includes('selftest')){
+  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+  const kd=(k,sh)=>document.dispatchEvent(new KeyboardEvent('keydown',{key:k,shiftKey:!!sh,bubbles:true}));
+  const ku=(k)=>document.dispatchEvent(new KeyboardEvent('keyup',{key:k,bubbles:true}));
+  const tap=async(k,sh)=>{kd(k,sh);await sleep(30);ku(k);await sleep(30)};
+  const holdK=async(k)=>{kd(k);await sleep(720);ku(k);await sleep(40)};
+  const res=[];const ck=(n,c)=>{res.push((c?'PASS ':'FAIL ')+n);const pr=$('#selftest');if(pr){pr.style.display='block';pr.textContent=res.join('\n')}};
+  (async()=>{
+    await sleep(200);
+    ck('starts on music, playing',S.face==='music'&&S.playing);
+    const v=S.vol;await tap('ArrowRight');ck('turn = volume',S.vol===v+2&&S.volUntil>0);
+    await tap('ArrowRight',true);ck('push-turn flips to focus',S.face==='focus');
+    await tap('ArrowLeft',true);ck('push-turn flips back to music',S.face==='music');
+    await tap('ArrowRight',true);
+    const ti=S.track.i;await tap('Enter');ck('push on focus starts session',S.timer.active&&S.timer.running);
+    await tap('ArrowUp');ck('NEXT on focus face skips song',S.track.i!==ti&&S.face==='focus');
+    await tap('Enter');ck('push pauses timer',!S.timer.running);await tap('Enter');ck('push resumes',S.timer.running);
+    await holdK('Enter');ck('hold opens menu on Timer row',topL(S)&&topL(S).k==='menu'&&topL(S).sel===2);
+    await tap('Enter');ck('push opens timer list',topL(S).k==='timer');
+    await tap('ArrowDown');ck('PREV in menu changes song, not screen',topL(S).k==='timer');
+    await tap('Enter');ck('Skip phase -> short break, back on Focus',S.timer.phase==='short'&&S.face==='focus'&&S.stack.length===0);
+    speedEl.checked=true;await sleep(5800);
+    ck('phase end raised alert (short break over) rem='+S.timer.rem+' ph='+S.timer.phase+' idx='+S.timer.idx+' run='+S.timer.running,!!S.alert&&S.timer.phase==='focus'&&S.timer.idx===2);
+    const ti2=S.track.i;await tap('ArrowUp');ck('control dismisses alert only',!S.alert&&S.track.i===ti2);
+    speedEl.checked=false;
+    await tap('ArrowLeft',true);
+    await holdK('Enter');ck('menu from music opens on Songs',topL(S).sel===0);
+    await tap('Enter');await tap('Enter');ck('Shuffle all sets shuffle, returns to Music',S.mode===1&&S.face==='music'&&S.stack.length===0);
+    await holdK('Enter');await tap('ArrowRight');await tap('ArrowRight');await tap('ArrowRight');await tap('Enter');
+    ck('bluetooth list open',topL(S)&&topL(S).k==='bt');
+    await tap('ArrowRight');await tap('Enter');ck('connecting',!!S.bt.connecting);
+    await sleep(2000);ck('connected to second device',S.bt.conn==='loft');
+    await holdK('Enter');ck('hold = back to menu',topL(S).k==='menu');await holdK('Enter');ck('hold again closes menu',!topL(S));
+    await holdK('Enter');await tap('Enter');await tap('ArrowRight');await tap('ArrowRight');await tap('Enter');
+    ck('opened playlist songs',topL(S)&&topL(S).k==='songs'&&topL(S).pl===1);
+    for(let i=0;i<3;i++)await tap('ArrowRight');
+    const sel=topL(S).sel;await tap('Enter');ck('picked song plays, music face',S.face==='music'&&S.track.pl===1&&S.track.i===sel-1&&S.playing);
+    await holdK('ArrowUp');ck('hold NEXT scans (no song skip)',S.track.i===sel-1);
+    S.mode=0;S.timer.active=false;
+    const names=window.mock.screens;let bad=[];
+    for(const n of names){try{window.mock.goto(n);await sleep(60);if(!$('#scr').firstChild)bad.push(n)}catch(e){bad.push(n+':'+e.message)}}
+    ck('all '+names.length+' screens render via goto',bad.length===0);
+    ck('no page errors',!(window.__errs&&window.__errs.length));
+    const out=res.join('\n')+(window.__errs?'\nERRORS '+window.__errs.join('|'):'');
+    const pre=$('#selftest');pre.style.display='block';pre.textContent=out;pre.id='selftest-done';
+    document.title='SELFTEST '+(res.every(r=>r.startsWith('PASS'))?'PASS':'FAIL');
+  })().catch(e=>{const pre=$('#selftest');pre.style.display='block';pre.textContent=res.join('\n')+'\nEXCEPTION '+e.stack;pre.id='selftest-done'});
+}
+</script>
+<script>/* give the keys back to the device after a checkbox, menu or button is used */
+for(const t of ['change','click'])document.addEventListener(t,e=>{if((t==='change'||!/^(SELECT|OPTION)$/.test(e.target.tagName))&&document.activeElement&&document.activeElement!==document.body)document.activeElement.blur()});</script>
+</body>
+</html>

@@ -3,6 +3,8 @@
 #include <Arduino.h>
 #include "debug_console.h"
 #include "../input/input_manager.h"
+#include "../display/display_manager.h"
+#include "heap_report.h"
 
 // ── Command table ───────────────────────────────────────────
 // Each command maps a word (and a single-key shortcut) to an event.
@@ -58,6 +60,7 @@ static void printHelp() {
     for (int i = 0; i < NUM_COMMANDS; i++) {
         Serial.printf("  %-6s (%c)  %s\n", COMMANDS[i].word, COMMANDS[i].key, COMMANDS[i].help);
     }
+    Serial.println("  heap        Heap report (internal + PSRAM) and UI frame timing");
     Serial.println("  help   (h)  Show this list");
     Serial.println();
     Serial.println("  Repeat with a count: \"cw 5\" turns the encoder 5 clicks.");
@@ -100,6 +103,12 @@ static void handleLine(char *line) {
 
     if (strcmp(word, "help") == 0 || strcmp(word, "h") == 0 || strcmp(word, "?") == 0) {
         printHelp();
+        return;
+    }
+
+    if (strcmp(word, "heap") == 0) {
+        HeapReport::print("console");
+        Display::requestFrameStats();   // printed by the UI task
         return;
     }
 

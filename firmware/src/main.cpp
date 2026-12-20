@@ -44,6 +44,7 @@
 #include "audio/audio_manager.h"
 #include "bluetooth/bt_manager.h"
 #include "debug/debug_console.h"
+#include "debug/heap_report.h"
 
 // ── Task Handles ────────────────────────────────────────────
 static TaskHandle_t audioTaskHandle = nullptr;
@@ -51,7 +52,7 @@ static TaskHandle_t uiTaskHandle = nullptr;
 static TaskHandle_t inputTaskHandle = nullptr;
 
 // ── Song library (shared state) ─────────────────────────────
-static std::vector<SongInfo> songs;
+static SongList songs;
 static std::vector<PlaylistInfo> playlists;   // "All Songs" + one per top-level SD folder
 
 // ═══════════════════════════════════════════════════════════
@@ -140,6 +141,7 @@ void uiTask(void *param) {
         uint32_t now = millis();
         if (now - lastBtPoll > 250) {
             lastBtPoll = now;
+            BtMgr::maintain();
 
             if (BtMgr::scanListChanged()) {
                 UI::setBtDevices(BtMgr::scanResults());
@@ -306,8 +308,7 @@ void setup() {
     Serial.println("  " BOARD_NAME);
     Serial.println("═══════════════════════════════════\n");
 
-    Serial.printf("[Heap] boot start: free=%u largest=%u\n",
-                  ESP.getFreeHeap(), ESP.getMaxAllocHeap());
+    HeapReport::print("boot start");
 
     // PSRAM (4MB mapped on both boards) carries the >4KB allocations (album art,
     // big LVGL/FATFS blocks) — if it did not initialize, every heap figure
@@ -327,8 +328,7 @@ void setup() {
     Display::init();
     UI::init();
     Serial.println("[Boot] Display ready");
-    Serial.printf("[Heap] after display+UI: free=%u largest=%u\n",
-                  ESP.getFreeHeap(), ESP.getMaxAllocHeap());
+    HeapReport::print("after display+UI");
 
     // 2. Debug console (PCB v3 and esp32cam-debug — in the normal ESP32-CAM
     //    build the serial pins become the touch bus, see step 5)
@@ -341,13 +341,11 @@ void setup() {
     //    Done BEFORE the SD mount so the Classic-BT / A2DP stack (needs
     //    ~120KB to init) gets the heap while it's still plentiful — the
     //    FATFS mount retains ~80KB and would otherwise starve it.
-    Serial.printf("[Heap] before BT/audio: free=%u largest=%u\n",
-                  ESP.getFreeHeap(), ESP.getMaxAllocHeap());
+    HeapReport::print("before BT/audio");
     BtMgr::init();
     AudioMgr::init();
     UI::setBtStatus(BtMgr::isStarted() ? "Searching..." : "Off");
-    Serial.printf("[Heap] after BT/audio: free=%u largest=%u\n",
-                  ESP.getFreeHeap(), ESP.getMaxAllocHeap());
+    HeapReport::print("after BT/audio");
 
     // 4. Mount SD + scan the library now, still in setup() — songs must be
     //    browsable/playable at boot, not only after a speaker connects. Runs
@@ -359,8 +357,7 @@ void setup() {
 #ifdef PIN_FLASH_LED
     digitalWrite(PIN_FLASH_LED, LOW);   // re-assert after the SDMMC pin setup
 #endif
-    Serial.printf("[Heap] after storage mount: free=%u largest=%u\n",
-                  ESP.getFreeHeap(), ESP.getMaxAllocHeap());
+    HeapReport::print("after storage mount");
 
     // 5. Controls. LAST before the tasks on purpose: with touch it ends Serial
     //    and turns GPIO 1/3 into the I2C bus, so everything above gets logged.
@@ -384,7 +381,8 @@ void setup() {
     ok = xTaskCreatePinnedToCore(audioTask, "audio", 6144, nullptr, 3, &audioTaskHandle, 1);
     if (ok != pdPASS) Serial.println("[Boot] ERROR: audio task failed to start!");
 
-    Serial.printf("[Boot] Tasks launched, free heap=%u\n", ESP.getFreeHeap());
+    Serial.println("[Boot] Tasks launched");
+    HeapReport::print("tasks launched");
 
     // 7. setup() runs on the Arduino loopTask, which carries an 8KB stack.
     //    Everything lives in our own tasks, so delete it — loop() below

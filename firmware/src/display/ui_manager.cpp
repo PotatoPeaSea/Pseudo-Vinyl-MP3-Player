@@ -4,8 +4,10 @@
 #include "../storage/sd_manager.h"
 #include "../bluetooth/bt_manager.h"
 #include "../input/input_manager.h"
+#include "../debug/heap_report.h"
 #include <lvgl.h>
 #include <Arduino.h>
+#include <esp_heap_caps.h>
 
 // ── Lazy screen lifecycle ───────────────────────────────────
 //
@@ -26,7 +28,7 @@ static volatile int pendingScreen = -1;
 static lv_group_t *cur_grp = nullptr;       // focus group of the active screen
 
 // ── Persistent UI state (survives screen rebuilds) ──────────
-static const std::vector<SongInfo> *songLib = nullptr;  // owned by main.cpp
+static const SongList *songLib = nullptr;  // owned by main.cpp
 static const std::vector<PlaylistInfo> *playlistLib = nullptr;  // owned by main.cpp
 static volatile int pendingPlaylistSelect = -1;          // index into playlistLib, set by click cb
 static std::vector<BtDevice> btDevices;                 // capped at MAX_BT_DEVICES
@@ -55,6 +57,9 @@ static lv_obj_t *np_time_label_shadow = nullptr;    // dup label, dark+offset, b
 static lv_obj_t *np_mode_label = nullptr;
 static lv_obj_t *np_vol_label = nullptr;
 static lv_obj_t *np_bt_label = nullptr;
+static lv_obj_t *np_vol_arc = nullptr;      // volume bar, shown while the knob turns
+static uint32_t np_vol_shown_ms = 0;
+#define VOL_BAR_SHOW_MS 1500
 
 // Change caches — lv_label_set_text reallocates the label buffer on every
 // call, so the per-frame setters must early-return when nothing changed or
@@ -235,7 +240,7 @@ static void loadArtFor(const SongInfo *song) {
     art_path = song->filepath;
 
     if (!song->hasArt) {
-        Serial.printf("[UI] hasArt=false for %s, showing default label\n", song->filepath.c_str());
+        Serial.printf("[UI] hasArt=false for %s, showing default label\n", song->filepath);
         showDefaultArt();
         return;
     }
@@ -250,7 +255,7 @@ static void loadArtFor(const SongInfo *song) {
     // Art files are square RGB565 — side length from byte count
     uint32_t side = (uint32_t)sqrtf(artSize / 2.0f);
     if (side * side * 2 != artSize || side > ART_MAX_SIDE) {
-        Serial.printf("[UI] Bad art file size %u for %s\n", (unsigned)artSize, song->filepath.c_str());
+        Serial.printf("[UI] Bad art file size %u for %s\n", (unsigned)artSize, song->filepath);
         free(newArt);
         showDefaultArt();
         return;
@@ -274,7 +279,7 @@ static void loadArtFor(const SongInfo *song) {
     if (art_data) free(art_data);
     art_data = newArt;
     Serial.printf("[UI] Art shown for %s (%ux%u, %u bytes)\n",
-                  song->filepath.c_str(), (unsigned)side, (unsigned)side, (unsigned)artSize);
+                  song->filepath, (unsigned)side, (unsigned)side, (unsigned)artSize);
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -384,13 +389,35 @@ static lv_obj_t *createNowPlayingScreen() {
     np_mode_label = lv_label_create(scr);
     lv_obj_add_style(np_mode_label, &style_subtitle, 0);
     lv_label_set_text(np_mode_label, LV_SYMBOL_LOOP);
-    lv_obj_align(np_mode_label, LV_ALIGN_TOP_LEFT, 8, 8);
+    lv_obj_align(np_mode_label, LV_ALIGN_TOP_MID, -32, 24);   // corners are off a round screen
 
-    // Volume indicator (top-right)
+    // Volume bar: a curve up the right edge with the number beside it. Both
+    // stay hidden until the volume changes (UI::setVolume / UI::update).
+    np_vol_arc = lv_arc_create(scr);
+    lv_obj_set_size(np_vol_arc, DISPLAY_WIDTH - 20, DISPLAY_WIDTH - 20);
+    lv_obj_align(np_vol_arc, LV_ALIGN_CENTER, 0, 0);
+    lv_arc_set_rotation(np_vol_arc, 0);
+    lv_arc_set_bg_angles(np_vol_arc, 315, 45);          // 0 = 3 o'clock, clockwise
+    lv_arc_set_mode(np_vol_arc, LV_ARC_MODE_REVERSE);   // fills from the bottom up
+    lv_arc_set_range(np_vol_arc, 0, MAX_VOLUME);
+    lv_obj_set_style_arc_color(np_vol_arc, COL_SURFACE, LV_PART_MAIN);
+    lv_obj_set_style_arc_color(np_vol_arc, COL_ACCENT, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_width(np_vol_arc, 12, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(np_vol_arc, 12, LV_PART_INDICATOR);
+    lv_obj_remove_style(np_vol_arc, NULL, LV_PART_KNOB);
+    lv_obj_clear_flag(np_vol_arc, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(np_vol_arc, LV_OBJ_FLAG_HIDDEN);
+
     np_vol_label = lv_label_create(scr);
     lv_obj_add_style(np_vol_label, &style_subtitle, 0);
     lv_label_set_text(np_vol_label, LV_SYMBOL_VOLUME_MAX);
-    lv_obj_align(np_vol_label, LV_ALIGN_TOP_RIGHT, -8, 8);
+    lv_obj_set_style_text_color(np_vol_label, COL_TEXT, 0);
+    lv_obj_set_style_bg_color(np_vol_label, COL_BG, 0);
+    lv_obj_set_style_bg_opa(np_vol_label, LV_OPA_70, 0);
+    lv_obj_set_style_pad_all(np_vol_label, 4, 0);
+    lv_obj_set_style_radius(np_vol_label, 6, 0);
+    lv_obj_align(np_vol_label, LV_ALIGN_RIGHT_MID, -28, 0);
+    lv_obj_add_flag(np_vol_label, LV_OBJ_FLAG_HIDDEN);
 
     // Bluetooth status (top-center)
     np_bt_label = lv_label_create(scr);
@@ -424,20 +451,31 @@ static void populateSongList() {
     lv_obj_clean(sl_list);
     if (!songLib) return;
 
-    // Guard against heap exhaustion: LVGL uses system malloc, and on the
-    // no-PSRAM WROOM-32 the Classic-BT/A2DP stack leaves little headroom.
-    // Each list button is ~700 bytes; stop before we run the heap dry so we
-    // degrade gracefully instead of dereferencing a NULL LVGL allocation.
-    // 11KB: with BT media running + resident decoder, largest sits ~12-16KB
-    // in steady state — a 20KB floor could never pass and truncated the
-    // list at 0. LVGL's per-button allocs are small, so this floor only
-    // needs to keep the system's working margin, not fit a big block.
-    const uint32_t HEAP_FLOOR = 11000;
+    // Guard against heap exhaustion. LVGL 8 does not check its own
+    // allocations, so stop adding buttons before one could fail.
+    //
+    // LVGL allocates from PSRAM (lv_mem_psram.c), ~700 bytes per button,
+    // and only spills into internal RAM if PSRAM is full. Internal RAM is
+    // what Bluedroid and the ~50KB A2DP handshake block need, so the list
+    // must never be what eats it:
+    //  - PSRAM_FLOOR: stop while PSRAM still has room, so the list can never
+    //    spill into internal RAM in the first place.
+    //  - INTERNAL_FLOOR: if internal RAM is already this low for other
+    //    reasons, stop too. This is the old 11KB floor (with BT media and
+    //    the resident decoder, internal largest sat ~12-16KB on the WROOM)
+    //    kept as a last-resort margin. Both checks use the largest free
+    //    block, since one LVGL allocation needs one contiguous block.
+    const size_t PSRAM_FLOOR = 64 * 1024;
+    uint32_t t0 = millis();
+    const size_t INTERNAL_FLOOR = 11000;
     size_t built = 0;
     for (size_t i = 0; i < songLib->size(); i++) {
-        if (ESP.getMaxAllocHeap() < HEAP_FLOOR) {
-            Serial.printf("[UI] Song list truncated at %u/%u (low heap=%u)\n",
-                          (unsigned)i, (unsigned)songLib->size(), ESP.getFreeHeap());
+        size_t psLargest = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);
+        size_t inLargest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
+        if (psLargest < PSRAM_FLOOR || inLargest < INTERNAL_FLOOR) {
+            Serial.printf("[UI] Song list truncated at %u/%u (psram largest=%u, int largest=%u)\n",
+                          (unsigned)i, (unsigned)songLib->size(),
+                          (unsigned)psLargest, (unsigned)inLargest);
             break;
         }
         const SongInfo &song = (*songLib)[i];
@@ -447,8 +485,9 @@ static void populateSongList() {
         lv_obj_add_event_cb(btn, songListClickCb, LV_EVENT_CLICKED, (void *)(uintptr_t)i);
         built++;
     }
-    Serial.printf("[UI] Built %u list buttons, free heap=%u largest=%u\n",
-                  (unsigned)built, ESP.getFreeHeap(), ESP.getMaxAllocHeap());
+    uint32_t ms = millis() - t0;
+    Serial.printf("[UI] Built %u list buttons in %u ms\n", (unsigned)built, (unsigned)ms);
+    HeapReport::print("after song list");
 }
 
 static lv_obj_t *createSongListScreen() {
@@ -660,6 +699,7 @@ static void clearWidgetRefs() {
     np_art_holder = np_art_img = np_progress_arc = nullptr;
     np_time_label = np_time_label_shadow = nullptr;
     np_mode_label = np_vol_label = np_bt_label = nullptr;
+    np_vol_arc = nullptr;
     sl_list = nullptr;
     pl_list = nullptr;
     bt_status_label = nullptr;
@@ -760,6 +800,12 @@ void UI::update() {
         doShowScreen(s);
     }
 
+    if (np_vol_arc && !lv_obj_has_flag(np_vol_arc, LV_OBJ_FLAG_HIDDEN) &&
+        millis() - np_vol_shown_ms > VOL_BAR_SHOW_MS) {
+        lv_obj_add_flag(np_vol_arc, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(np_vol_label, LV_OBJ_FLAG_HIDDEN);
+    }
+
     // Spin the vinyl if playing. np_art_holder is a plain lv_obj (rect
     // draw only) used just to clip the art to a circle — LVGL 8 ignores
     // transform_angle/zoom on rectangle backgrounds, and a parent's
@@ -767,13 +813,15 @@ void UI::update() {
     // applied directly to np_art_img (an lv_img, the one widget type that
     // actually rotates its drawn content). Pivot re-centers automatically
     // to the source image's own w/2,h/2 every time lv_img_set_src runs.
-    if (AudioMgr::isPlaying() && np_art_img) {
+    // Only spin while audio is really going out: with no speaker the song is
+    // held, and a spinning record made it look like it was playing.
+    if (AudioMgr::isPlaying() && BtMgr::isStreaming() && np_art_img) {
         vinyl_angle = (vinyl_angle + VINYL_SPIN_SPEED_DEG) % 360;
         lv_img_set_angle(np_art_img, vinyl_angle * 10);
     }
 }
 
-void UI::setSongList(const std::vector<SongInfo> *songs) {
+void UI::setSongList(const SongList *songs) {
     songLib = songs;
     if (sl_list) populateSongList();   // song-list screen currently shown
 }
@@ -810,6 +858,17 @@ void UI::setNowPlaying(const SongInfo *song, bool playing) {
 
 void UI::setProgress(uint32_t currentSec, uint32_t totalSec) {
     if (!np_progress_arc || !np_time_label) return;
+    static bool waitingShown = false;
+    if (AudioMgr::isPlaying() && !BtMgr::isStreaming()) {
+        if (!waitingShown || np_last_cur != UINT32_MAX - 1) {
+            waitingShown = true;
+            np_last_cur = UINT32_MAX - 1;   // forces a redraw once audio starts
+            lv_label_set_text(np_time_label, "Waiting for speaker");
+            if (np_time_label_shadow) lv_label_set_text(np_time_label_shadow, "Waiting for speaker");
+        }
+        return;
+    }
+    waitingShown = false;
     if (currentSec == np_last_cur && totalSec == np_last_total) return;
     np_last_cur = currentSec;
     np_last_total = totalSec;
@@ -828,7 +887,16 @@ void UI::setProgress(uint32_t currentSec, uint32_t totalSec) {
 void UI::setVolume(int vol, int maxVol) {
     if (!np_vol_label) return;
     if (vol == np_last_vol) return;
+    bool changed = (np_last_vol >= 0);   // -1 = screen just built, not a knob turn
     np_last_vol = vol;
+    if (np_vol_arc) {
+        lv_arc_set_value(np_vol_arc, vol);
+        if (changed) {
+            np_vol_shown_ms = millis();
+            lv_obj_clear_flag(np_vol_arc, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_clear_flag(np_vol_label, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
     char buf[16];
     snprintf(buf, sizeof(buf), "%s %d", LV_SYMBOL_VOLUME_MAX, vol);
     lv_label_set_text(np_vol_label, buf);

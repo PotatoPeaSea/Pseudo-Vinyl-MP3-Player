@@ -75,65 +75,163 @@ bool Storage::isMounted() {
     return mounted;
 }
 
+// ── Song path pool (PSRAM) ──────────────────────────────────
+//
+// Song paths are packed end to end into 8KB PSRAM chunks instead of one
+// String each (a String's buffer is under 4KB, so it would stay internal).
+// Two pools: each scan fills the one the live list is NOT using, so the
+// previous list's paths stay valid until the scan after next. Readers of the
+// old list (audio task mid-stop, UI change caches) can never see freed memory.
+
+struct PathChunk {
+    PathChunk *next;
+    size_t used;
+    char data[];
+};
+static const size_t PATH_CHUNK_BYTES = 8 * 1024;
+
+struct PathPool {
+    PathChunk *head = nullptr;
+    size_t bytes = 0;   // chunk bytes held, for the heap report
+
+    void reset() {
+        while (head) {
+            PathChunk *n = head->next;
+            heap_caps_free(head);
+            head = n;
+        }
+        bytes = 0;
+    }
+
+    const char *add(const char *s) {
+        size_t len = strlen(s) + 1;
+        size_t cap = PATH_CHUNK_BYTES - sizeof(PathChunk);
+        if (len > cap) return nullptr;   // FAT paths are far shorter
+        if (!head || head->used + len > cap) {
+            PathChunk *c = (PathChunk *)heap_caps_malloc(PATH_CHUNK_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+            if (!c) c = (PathChunk *)heap_caps_malloc(PATH_CHUNK_BYTES, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+            if (!c) return nullptr;
+            c->next = head;
+            c->used = 0;
+            head = c;
+            bytes += PATH_CHUNK_BYTES;
+        }
+        char *dst = head->data + head->used;
+        memcpy(dst, s, len);
+        head->used += len;
+        return dst;
+    }
+};
+static PathPool pathPools[2];
+static int livePool = 0;
+
 // ── Recursive MP3 scanner ───────────────────────────────────
 
-static void scanDir(File dir, std::vector<SongInfo> &songs) {
+static void scanDir(File dir, SongList &songs, PathPool &pool) {
     while (true) {
-        if (songs.size() >= MAX_SONGS) break;   // heap-limited library cap
+        if (songs.size() >= MAX_SONGS) break;   // library cap
 
         File entry = dir.openNextFile();
         if (!entry) break;
 
         if (entry.isDirectory()) {
-            scanDir(entry, songs);
+            scanDir(entry, songs, pool);
         } else {
-            String name = entry.name();
+            const char *name = entry.name();
+            size_t n = strlen(name);
             // Check for .mp3 extension (case-insensitive)
-            if (name.length() > 4) {
-                String ext = name.substring(name.length() - 4);
-                ext.toLowerCase();
-                if (ext == ".mp3") {
-                    SongInfo info;
-                    info.filepath = String(entry.path());
-
-                    // Check for .art file
-                    String artPath = info.filepath.substring(0, info.filepath.length() - 4) + ".art";
-                    info.hasArt = SD_CARD.exists(artPath);
-
-                    songs.push_back(info);
+            if (n > 4 && strcasecmp(name + n - 4, ".mp3") == 0) {
+                const char *path = pool.add(entry.path());
+                if (!path) {
+                    Serial.println("[SD] Path pool allocation failed, library truncated");
+                    entry.close();
+                    break;
                 }
+                SongInfo info;
+                info.filepath = path;
+
+                // Check for .art file
+                String artPath(path);
+                artPath.remove(artPath.length() - 4);
+                artPath += ".art";
+                info.hasArt = SD_CARD.exists(artPath);
+
+                songs.push_back(info);
             }
         }
         entry.close();
     }
 }
 
-std::vector<SongInfo> Storage::scanMusic(const char *rootPath) {
-    std::vector<SongInfo> songs;
+// Title = basename without ".mp3": pointer into the path, plus length.
+static const char *titleSpan(const char *path, size_t &len) {
+    const char *slash = strrchr(path, '/');
+    const char *base = slash ? slash + 1 : path;
+    size_t n = strlen(base);
+    len = n >= 4 ? n - 4 : n;
+    return base;
+}
+
+#ifndef SYNTH_SONGS
+#define SYNTH_SONGS 0
+#endif
+
+SongList Storage::scanMusic(const char *rootPath) {
+    SongList songs;
+    int poolIdx = livePool ^ 1;
+    PathPool &pool = pathPools[poolIdx];
+    pool.reset();
+    songs.reserve(MAX_SONGS);   // one PSRAM block, no regrowth
 
     File root = SD_CARD.open(rootPath);
     if (!root || !root.isDirectory()) {
         Serial.println("[SD] Failed to open root directory");
+        livePool = poolIdx;
         return songs;
     }
 
-    scanDir(root, songs);
+    scanDir(root, songs, pool);
     root.close();
 
-    // Sort alphabetically by title (derived per comparison — slower, but
-    // avoids storing a title String per song)
+#if SYNTH_SONGS > 0
+    // Debug builds only (-DSYNTH_SONGS=N): pad the library with fake entries
+    // so memory can be measured at N songs without a card that holds them.
+    // They sort after real songs and fail to open if played.
+    size_t real = songs.size();
+    char fake[96];
+    while (songs.size() < (size_t)SYNTH_SONGS && songs.size() < MAX_SONGS) {
+        snprintf(fake, sizeof(fake), "/zz_synthetic/Synthetic Artist - Synthetic Song Title %03u.mp3",
+                 (unsigned)songs.size());
+        const char *path = pool.add(fake);
+        if (!path) break;
+        songs.push_back(SongInfo{path, false});
+    }
+    Serial.printf("[SD] SYNTH_SONGS: %u real + %u synthetic entries\n",
+                  (unsigned)real, (unsigned)(songs.size() - real));
+#endif
+
+    // Sort alphabetically by title, compared in place (no String per
+    // comparison). Same order as comparing the title Strings.
     std::sort(songs.begin(), songs.end(), [](const SongInfo &a, const SongInfo &b) {
-        return Storage::songTitle(a) < Storage::songTitle(b);
+        size_t la, lb;
+        const char *ta = titleSpan(a.filepath, la);
+        const char *tb = titleSpan(b.filepath, lb);
+        int c = memcmp(ta, tb, la < lb ? la : lb);
+        return c != 0 ? c < 0 : la < lb;
     });
 
-    Serial.printf("[SD] Loaded %d MP3 files (cap %d)\n", songs.size(), MAX_SONGS);
+    livePool = poolIdx;
+    Serial.printf("[SD] Loaded %d MP3 files (cap %d), paths %u B in PSRAM pool\n",
+                  songs.size(), MAX_SONGS, (unsigned)pool.bytes);
     return songs;
 }
 
 String Storage::songTitle(const SongInfo &song) {
-    int lastSlash = song.filepath.lastIndexOf('/');
-    String basename = song.filepath.substring(lastSlash + 1);
-    return basename.substring(0, basename.length() - 4);   // strip ".mp3"
+    size_t len;
+    const char *t = titleSpan(song.filepath, len);
+    String s;
+    s.concat(t, len);
+    return s;
 }
 
 // Folders SD cards commonly grow on their own — never worth listing as a

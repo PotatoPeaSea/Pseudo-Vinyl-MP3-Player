@@ -8,7 +8,7 @@ Everything you need to load music, pair your earbuds, and use the player day-to-
 
 - The player (or a breadboard prototype), charged or on USB power
 - A **microSD card, formatted FAT32** (up to 32 GB)
-- MP3 files (44.1 kHz recommended — see [Tips](#6-tips--limitations))
+- MP3 files (any sample rate; 44.1 kHz needs no conversion)
 - Bluetooth earbuds or a speaker — audio output is Bluetooth-only, there's no wired jack
 - A PC with Python for preparing album art (optional but recommended)
 
@@ -28,7 +28,7 @@ Everything you need to load music, pair your earbuds, and use the player day-to-
    For each `song.mp3` with embedded cover art this creates a small `song.art` file next to it. Prefer clicking to typing? Run `prescale_art_gui.py` instead and drop your music folder onto the window.
 
 3. **Copy your music** (the `.mp3` *and* `.art` files together) onto the card. Any folder layout works — the player scans all folders. **Top-level folders become playlists**: put an album or mood in its own folder (e.g. `/Road Trip/song.mp3`) and it shows up as "Road Trip" on the Playlists screen. Loose files at the card's root, and everything nested inside every folder, are always browsable together under "All Songs".
-4. Insert the card **before powering on**. The library (up to 15 songs) and playlist list load automatically at boot — no need to connect a speaker first.
+4. Insert the card **before powering on**. The library (up to 100 songs) and playlist list load automatically at boot — no need to connect a speaker first.
 
 > **Upgrading from an older version?** Art files made before July 2026 may be 240×240 or 120×120 — both work directly with the current firmware, no regeneration needed.
 
@@ -76,7 +76,7 @@ A scrollable list of MP3s (up to 15), sorted alphabetically. This is "All Songs"
 One entry per top-level folder on the SD card, plus "All Songs" at the top (always available, even with no folders). Selecting a playlist rescans that folder and swaps it into the Library screen — the currently playing song stops if it belonged to a different playlist.
 
 ### 💿 Now Playing
-The signature screen: your album art spins like a record at the center, with a gold progress ring around the display edge. The song title scrolls below. Top corners show the play mode (left) and volume (right); a small Bluetooth icon appears top-center when connected.
+The signature screen: your album art spins like a record at the center, with a gold progress ring around the display edge. The song title scrolls below. The play mode and a small Bluetooth icon (when connected) are at the top. Turning the volume knob shows a volume bar on the right edge for a moment. The record only spins while sound is going out; until then it says "Waiting for speaker".
 
 ### ⚙ Settings
 - **Output: Bluetooth** — informational only; Bluetooth is the only output on this board, so there's nothing to select here.
@@ -95,7 +95,7 @@ Shows connection status and a live list of discovered audio devices. See the nex
 3. Turn the encoder to highlight your device and push it to select it. The status line shows "Connecting…", then "Connected".
 4. Play a song. Audio now streams to your earbuds.
 
-**Auto-reconnect:** the player remembers your device and reconnects to it automatically on every boot — you only pair once. To switch to different earbuds, just pick another device from the Bluetooth list.
+**Auto-reconnect:** the player remembers your device and reconnects to it automatically on every boot and after a dropout — you only pair once. The speaker only needs to be switched on, not in pairing mode. It can take 10–20 seconds for sound to start. To switch to different earbuds, just pick another device from the Bluetooth list.
 
 **No sink connected?** Playback politely waits (it won't silently burn through your playlist) until a device connects.
 
@@ -103,11 +103,11 @@ Shows connection status and a live list of discovered audio devices. See the nex
 
 ## 6. Tips & Limitations
 
-- **Use 44.1 kHz MP3s.** The Bluetooth link runs at a fixed 44.1 kHz; files at 48 kHz or other rates will play slightly fast/slow. Most music files are already 44.1 kHz.
+- **Other sample rates are converted.** The Bluetooth link runs at a fixed 44.1 kHz; files at 48 kHz or other rates are converted while playing, so they play at the right speed.
 - **Song length shows "0:00" for the first second or two of a track**, then settles on a number and stays there. It's estimated from how much of the compressed file has been read so far (not read from the file's tags), computed once early in the track and held fixed afterward rather than continuously refined.
 - **Volume is remembered**, as is your paired device.
 - **Album art without the tool:** songs without an `.art` file show a gold record label instead — everything else works normally.
-- **Library is capped at 15 songs at a time** (per playlist) — put more music in folders and use the Playlists screen to switch between sets rather than expecting one giant list.
+- **Library is capped at 100 songs at a time** (per playlist, and for "All Songs") — with more music than that, put it in folders and switch between them on the Playlists screen.
 
 ---
 
@@ -127,9 +127,9 @@ Shows connection status and a live list of discovered audio devices. See the nex
 | **Board won't boot at all with SD module wired** | If your SD module has a pull-up wired to GPIO 12, it must not be connected there. See the wiring notes in the [README](../README.md#wiring) (`firmware/src/board/` is the authoritative pin source). |
 | **My earbuds never appear in the list** | Make sure they're in *pairing* mode (not just on), and close to the player. Some devices only advertise for ~60s — re-enter pairing mode. |
 | **Connected, but no sound** | Check a song is actually playing (Now Playing shows the spinning record) and volume isn't at 0. |
-| **Music sounds too fast/slow** | The file isn't 44.1 kHz — re-encode it to 44.1 kHz. |
+| **Music sounds too fast/slow** | The player converts other sample rates itself, so check the `[Audio] Format` line in the serial log and try re-encoding the file. |
 | **Songs play but art shows a plain gold label** | No `.art` file next to the MP3, or the art file is larger than 240×240 / corrupt. Re-run the pre-scaler tool (`--force` to regenerate); check the serial log for the exact reason. |
-| **Playback "frozen"** | No Bluetooth sink connected — playback holds until your earbuds connect. |
+| **Playback "frozen" ("Waiting for speaker")** | No Bluetooth sink connected — playback holds until your earbuds connect. |
 | **Wrong/garbled colors on screen** | SPI wiring issue on the display (check MOSI/SCLK/DC against `firmware/src/board/`), or drop `SPI_FREQUENCY` from 40MHz to 27MHz — both display and SD are GPIO-matrix routed on this board, which makes 40MHz more marginal than an IOMUX-native pin would be. |
 | **Volume knob scrolls instead of changing volume** | You're on a menu screen — volume control is on Now Playing only. |
 

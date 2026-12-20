@@ -85,10 +85,10 @@ The earlier v1 project ([`MP3PlayerPCB/`](MP3PlayerPCB/)) is kept for reference.
 
 | Peripheral | Pins |
 |---|---|
-| Display | MOSI 23, SCLK 19, CS 22, DC 21, RST 27 |
+| Display (fitted reversed) | MOSI 23, SCLK 21, DC 19; CS and RST not driven. **Never drive GPIO 22 or 27**: they are wired to GND and 3V3 |
 | SD card (SPI) | SCK 18, MOSI 4, MISO 25, CS 5 |
 | Encoder | A 32, B 33, push 26 |
-| Buttons | Next 34, Prev 35 |
+| Buttons | Next 35 (SW4), Prev 34 (SW3): swapped from the schematic names |
 | Battery sense | GPIO 36 (ADC1), 220k/100k divider |
 
 Wiring rules worth knowing (all enforced by this pin map):
@@ -159,15 +159,15 @@ Key decisions:
 - **helix MP3 (arduino-audio-tools)** instead of ESP32-audioI2S: the latter requires PSRAM as of v3.x, which the original WROOM-32 target didn't have. Helix decodes in ~25KB and is now allocated once at boot and kept resident for the app's lifetime (re-allocating it at play time raced other allocations and lost, on hardware — see `docs/MEMORY.md`).
 - **Bluetooth is the only output.** A wired PCM5102 I2S path existed during early prototyping and was removed once it couldn't fit next to the BT stack on the no-PSRAM board; it hasn't been reinstated now that the WROVER has PSRAM to spare (possible follow-up, not implemented).
 - **Position/duration are derived, not parsed from ID3/Xing headers.** Position = decoded PCM bytes ÷ byte rate. Duration is an estimate — position × file size ÷ compressed bytes consumed so far — computed **once** after a brief warm-up (enough decoded seconds + bytes consumed to get a reliable sample) and then held static for the rest of the track, rather than continuously recomputed: a song's duration doesn't change while it plays, so freezing the estimate once trumps chasing a "more accurate" live number. Two earlier attempts at keeping it live and smoothing the noise both proved visibly unstable on hardware — see `docs/HANDOFF.md` for that history if this needs revisiting.
-- **With no BT sink connected, playback holds** rather than racing through the file while writes are dropped.
-- A2DP is fixed at 44.1kHz — MP3s at other sample rates play off-speed over Bluetooth.
+- **Playback holds until the BT stream is running** (connected is not enough) rather than racing through the file. Now Playing shows "Waiting for speaker".
+- A2DP is fixed at 44.1kHz stereo, so `BtPrint` converts other sample rates and mono with linear interpolation.
 
 ### Bluetooth design
 
 `BtMgr` wraps `BluetoothA2DPSource` (pschatzmann/ESP32-A2DP):
 
 - While unconnected, the library continuously discovers nearby A2DP sinks; every device seen is collected for the UI list.
-- Selecting a device sets it as the **target** — the next discovery hit on that name connects, and the name is persisted to NVS so the player auto-reconnects on later boots.
+- Selecting a device sets it as the **target** — the next discovery hit on that name connects, and the name is persisted to NVS so the player auto-reconnects on later boots. Its address is saved too, and the player calls it directly every 15s, because a paired speaker that is merely switched on does not show up in a scan.
 - The BT stack pulls PCM from the ring buffer on its own task; underruns are zero-filled so the stream never stalls.
 
 ### Display & UI
@@ -182,7 +182,7 @@ Key decisions:
 
 ### Memory budget (PSRAM-backed, but Bluetooth still lives in internal SRAM)
 
-The board moved from a no-PSRAM WROOM-32 (~250–290KB usable internal SRAM, every allocation fighting for the same pool) to a WROVER N4R8 with 8MB PSRAM. The Arduino framework here is built with `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096`, so **ordinary `malloc`/`new` over 4KB lands in PSRAM automatically** — LVGL widget trees, the song/playlist vectors, and album art buffers stop competing with Bluetooth for internal RAM without any code changes. Allocations that must stay internal (Bluedroid, the LVGL draw buffer — ESP32 SPI DMA can't read PSRAM) request that capability explicitly.
+The board moved from a no-PSRAM WROOM-32 (~250–290KB usable internal SRAM, every allocation fighting for the same pool) to a WROVER N4R8 with 8MB PSRAM. The Arduino framework here is built with `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096`, so **ordinary `malloc`/`new` over 4KB lands in PSRAM automatically** — album art buffers stop competing with Bluetooth for internal RAM without any code changes. LVGL widgets and song paths are smaller than that, so LVGL's allocator (`display/lv_mem_psram.c`) and the song library (`storage/psram_alloc.h`) ask for PSRAM explicitly. Allocations that must stay internal (Bluedroid, the LVGL draw buffer — ESP32 SPI DMA can't read PSRAM) request that capability explicitly.
 
 | Consumer | Heap | ~Size |
 |---|---|---|
@@ -191,9 +191,9 @@ The board moved from a no-PSRAM WROOM-32 (~250–290KB usable internal SRAM, eve
 | LVGL draw buffer (single, 240×80) | internal (DMA) | 38.4KB |
 | BT PCM ring buffer | internal | 10KB |
 | Album art (≤240×240 RGB565, `ART_MAX_SIDE`) | PSRAM | ≤112.5KB |
-| LVGL widget trees, song/playlist vectors | PSRAM | small, no longer RAM-critical |
+| LVGL widget trees, song library (up to `MAX_SONGS` = 100) | PSRAM | ~0.7KB per list button, plus 8KB path chunks |
 
-Measured on real hardware (`docs/MEMORY.md` has the full bring-up log): after BT init + SD mount + a full 15-song library, internal SRAM sits around **free≈68–82KB, largest contiguous block≈59–82KB** — comfortably clear of the ~50KB the A2DP connection handshake needs, which used to be the tightest margin on the WROOM-32 (~20KB largest there). Measured at build: **16.5% static RAM, 52.6% flash**.
+Measured on real hardware (`docs/MEMORY.md` has the full bring-up log): after BT init + SD mount + a 79-song library on PCB v3, internal SRAM has **~80KB free, largest block ~65KB**; once the tasks are running that is **~61KB free, largest ~49KB**. Speakers connected and streamed at that level. Measured at build: **16.9% static RAM, 52.3% flash**.
 
 ---
 

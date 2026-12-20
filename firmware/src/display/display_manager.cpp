@@ -93,8 +93,37 @@ void Display::init() {
     Serial.println("[Display] TFT + LVGL initialized");
 }
 
+// lv_timer_handler timing, reported by the console's "heap" command. Kept
+// always on: two micros() calls a frame. Only the UI task touches the
+// counters; other tasks just raise statsRequested.
+static uint32_t statFrames = 0;
+static uint64_t statSumUs = 0;
+static uint32_t statMaxUs = 0;
+static volatile bool statsRequested = false;
+
+void Display::requestFrameStats() {
+    statsRequested = true;
+}
+
 void Display::update() {
+    uint32_t t = micros();
     lv_timer_handler();
+    uint32_t dt = micros() - t;
+
+    statFrames++;
+    statSumUs += dt;
+    if (dt > statMaxUs) statMaxUs = dt;
+
+    if (statsRequested) {
+        statsRequested = false;
+        Serial.printf("[Frame] lv_timer_handler: %u calls, avg=%u us, max=%u us\n",
+                      (unsigned)statFrames,
+                      (unsigned)(statFrames ? statSumUs / statFrames : 0),
+                      (unsigned)statMaxUs);
+        statFrames = 0;
+        statSumUs = 0;
+        statMaxUs = 0;
+    }
 }
 
 void Display::setBacklight(uint8_t brightness) {

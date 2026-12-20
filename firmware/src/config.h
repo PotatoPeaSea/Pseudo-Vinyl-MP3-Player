@@ -60,10 +60,14 @@
 #define MAX_VOLUME          21
 
 // ── Library limit ───────────────────────────────────────────
-// Hard cap on songs loaded into RAM. Each LVGL list button is ~700 bytes
-// (only while the song-list screen is shown); one shared SongInfo vector
-// holds the library for the whole app.
-#define MAX_SONGS           15
+// Hard cap on songs per scan (per playlist; "All Songs" counts the whole
+// card). Each LVGL list button is ~700 bytes and each song path ~60-90 bytes,
+// and since 2026-12-16 both live in PSRAM (LVGL's heap is PSRAM, the library
+// is a PSRAM vector + path pool), so the cap no longer costs internal RAM.
+// It was 15 while they were internal. See docs/MEMORY.md "LVGL heap in PSRAM".
+#ifndef MAX_SONGS
+#define MAX_SONGS           100
+#endif
 
 // Playlists = top-level SD folders, plus a synthesized "All Songs" (root)
 // entry. Cheap in RAM (two Strings per entry, no song data), capped mainly

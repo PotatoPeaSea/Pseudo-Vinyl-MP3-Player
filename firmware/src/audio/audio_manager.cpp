@@ -10,12 +10,61 @@
 //   SD File → StreamCopy → EncodedAudioStream(helix) → meter →
 //     VolumeStream → BtMgr ring buffer (A2DP)
 
-// Forwards PCM into the Bluetooth ring buffer
+// Forwards PCM into the Bluetooth ring buffer, converted to what A2DP is
+// fixed at here: 44.1kHz stereo. Unconverted, a 48kHz song played 8% slow.
 class BtPrint : public Print {
 public:
     size_t write(uint8_t c) override { return write(&c, 1); }
     size_t write(const uint8_t *data, size_t len) override {
-        return BtMgr::writeAudio(data, len);
+        const int16_t *pcm = (const int16_t *)data;
+        for (size_t i = 0; i < len / 2; i += 8) {   // sparse: cheap enough
+            int a = abs((int)pcm[i]);
+            if (a > peak) peak = a;
+        }
+        if (inRate == OUT_RATE && inCh == 2) return BtMgr::writeAudio(data, len);
+
+        // Linear interpolation; pos is the Q16 position between the previous
+        // input frame and this one, carried across calls.
+        const uint32_t step = ((uint64_t)inRate << 16) / OUT_RATE;
+        size_t frames = len / (2 * inCh);
+        for (size_t i = 0; i < frames; i++) {
+            int32_t l = pcm[i * inCh];
+            int32_t r = (inCh == 2) ? pcm[i * inCh + 1] : l;
+            while (pos < 65536) {
+                int32_t f = pos >> 2;   // Q14 keeps the product inside 32 bits
+                buf[n++] = prevL + (((l - prevL) * f) >> 14);
+                buf[n++] = prevR + (((r - prevR) * f) >> 14);
+                if (n == BUF_SAMPLES) flushBuf();
+                pos += step;
+            }
+            pos -= 65536;
+            prevL = l;
+            prevR = r;
+        }
+        flushBuf();
+        return len;
+    }
+    void setFormat(uint32_t rate, int channels) {
+        inRate = rate;
+        inCh = (channels == 1) ? 1 : 2;
+        pos = 0;
+        prevL = prevR = 0;
+    }
+    int peak = 0;   // loudest sample sent since the last level log (0-32767)
+
+private:
+    static constexpr uint32_t OUT_RATE = 44100;
+    static constexpr size_t BUF_SAMPLES = 512;
+    int16_t buf[BUF_SAMPLES];
+    size_t n = 0;
+    uint32_t inRate = OUT_RATE;
+    int inCh = 2;
+    uint32_t pos = 0;
+    int32_t prevL = 0, prevR = 0;
+
+    void flushBuf() {
+        if (n) BtMgr::writeAudio((const uint8_t *)buf, n * 2);
+        n = 0;
     }
 };
 
@@ -49,7 +98,7 @@ static size_t id3TagSize = 0;
 static Preferences audioPrefs;
 
 // Not owned — points at the app-lifetime library in main.cpp (no RAM copy)
-static const std::vector<SongInfo> *playlist = nullptr;
+static const SongList *playlist = nullptr;
 static volatile int currentIdx = -1;
 static volatile bool playing = false;
 
@@ -70,8 +119,10 @@ static size_t playlistSize() {
     return playlist ? playlist->size() : 0;
 }
 
-// Shuffle order (uint8_t — MAX_SONGS is well under 256)
-static std::vector<uint8_t> shuffleOrder;
+// Shuffle order. uint16_t so MAX_SONGS can go past 255 (LVGL and the song
+// list live in PSRAM). Song indexes everywhere else are int/size_t.
+static_assert(MAX_SONGS <= 65535, "shuffleOrder is uint16_t");
+static std::vector<uint16_t, PsramAllocator<uint16_t>> shuffleOrder;
 static int shufflePos = 0;
 
 static void buildShuffleOrder() {
@@ -117,9 +168,9 @@ static int getPrevIndex() {
 // ── Pipeline helpers ────────────────────────────────────────
 
 static void applyVolume() {
-    // Perceptual-ish curve: square of the linear knob position
-    float f = (float)volume / MAX_VOLUME;
-    volumeOut.setVolume(f * f);
+    // VolumeStream already applies an audio-taper curve; squaring the knob
+    // position on top of it made the middle of the range almost inaudible
+    volumeOut.setVolume((float)volume / MAX_VOLUME);
 }
 
 static void applyOutputRouting() {
@@ -169,9 +220,9 @@ static void doPlay(int index) {
     currentIdx = index;
     const SongInfo &song = (*playlist)[currentIdx];
 
-    curFile = Storage::fs().open(song.filepath.c_str(), FILE_READ);
+    curFile = Storage::fs().open(song.filepath, FILE_READ);
     if (!curFile) {
-        Serial.printf("[Audio] FAILED to open: %s\n", song.filepath.c_str());
+        Serial.printf("[Audio] FAILED to open: %s\n", song.filepath);
         return;
     }
     curFileSize = curFile.size();
@@ -248,7 +299,7 @@ void AudioMgr::loop() {
     // Diagnostic tone overrides normal playback (after stop handling, so
     // toggling the tone on properly closes any current file first)
     if (toneTest) {
-        if (BtMgr::isConnected()) toneTick();
+        if (BtMgr::isStreaming()) toneTick();
         else vTaskDelay(pdMS_TO_TICKS(50));
         return;
     }
@@ -260,23 +311,34 @@ void AudioMgr::loop() {
 
     if (!playing) return;
 
-    // With no BT sink connected, hold playback instead of racing through
-    // the file (BT writes would be dropped)
-    if (!BtMgr::isConnected()) {
+    // Hold playback until the BT media stream is running, not just connected.
+    // The library starts media on a 10s heartbeat after connecting; writing
+    // before that fills the ring buffer, and the ~4s stall watchdog in
+    // BtMgr::writeAudio() then drops the speaker before audio ever starts.
+    if (!BtMgr::isStreaming()) {
         vTaskDelay(pdMS_TO_TICKS(50));
         return;
     }
 
     // Propagate decoder format changes (sample rate etc.) downstream.
-    // Note: A2DP is fixed 44.1kHz — non-44.1k files play off-speed on BT.
+    // A2DP is fixed at 44.1kHz stereo; btOut converts anything else.
     audio_tools::AudioInfo info = helix.audioInfo();
     if (info.sample_rate != 0 && info != lastInfo) {
         lastInfo = info;
         volumeOut.setAudioInfo(info);
+        btOut.setFormat(info.sample_rate, info.channels);
         Serial.printf("[Audio] Format: %d Hz, %d ch\n", info.sample_rate, info.channels);
     }
 
     size_t copied = copier.copy();
+
+    static uint32_t lastLevelLog = 0;
+    if (millis() - lastLevelLog > 5000) {
+        lastLevelLog = millis();
+        Serial.printf("[Audio] level: peak %d/32767, volume %d/%d, %us\n",
+                      btOut.peak, volume, MAX_VOLUME, (unsigned)positionSec());
+        btOut.peak = 0;
+    }
     if (copied == 0 && curFile && curFile.available() == 0) {
         // Track finished — auto-advance (already on the audio task,
         // so start the next track directly)
@@ -291,7 +353,7 @@ void AudioMgr::loop() {
     }
 }
 
-void AudioMgr::setPlaylist(const std::vector<SongInfo> *songs) {
+void AudioMgr::setPlaylist(const SongList *songs) {
     playlist = songs;
     currentIdx = -1;
     playing = false;

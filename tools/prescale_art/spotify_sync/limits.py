@@ -9,9 +9,11 @@ If the firmware RAM budget ever changes, update BOTH this file and
 firmware/src/config.h together.
 """
 
-# firmware/src/config.h:96  — MAX_SONGS. Per-folder song cap; the firmware's
-# scanMusic() stops after this many *.mp3 in a folder.
-MAX_SONGS_PER_PLAYLIST = 15
+# firmware/src/config.h — MAX_SONGS. Per-folder song cap; the firmware's
+# scanMusic() stops after this many *.mp3 in a folder. 100 matches the
+# lvgl-psram firmware (song list in PSRAM). Older firmware has MAX_SONGS 15
+# and will only show 15 songs per folder, whatever is on the card.
+MAX_SONGS_PER_PLAYLIST = 100
 
 # firmware/src/config.h:102 — MAX_PLAYLISTS = 8, BUT scanPlaylists() seeds the
 # list with the synthesized "All Songs" root entry before scanning folders,

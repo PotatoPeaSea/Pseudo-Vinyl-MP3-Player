@@ -5,12 +5,13 @@ Orchestrates the full per-playlist sync:
                       ->  write .art sibling  ->  ready-to-copy folder tree
 
 All cap enforcement lives here (and is mirrored in the GUI) so a run is
-auditable: every skip — no YouTube match, over the 15-song cap, download
+auditable: every skip — no YouTube match, over the 100-song cap, download
 failure — is reported through on_log, never silent.
 """
 
 import os
 import sys
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, List, Optional
@@ -35,6 +36,10 @@ except ImportError:  # pragma: no cover - path fallback
 ART_EXTENSION = ".art"
 MP3_EXTENSION = ".mp3"
 
+# Songs processed at once. Most of a song's time is YouTube lookup and ffmpeg,
+# so this scales well; much higher risks YouTube throttling (HTTP 429/403).
+PARALLEL_SONGS = 4
+
 
 @dataclass
 class PlaylistResult:
@@ -58,10 +63,12 @@ class SyncSummary:
 
 # Progress phases reported via on_track_progress(..., phase=...).
 PHASE_SEARCH = "searching"
+PHASE_PREPARE = "preparing"        # YouTube lookup before any bytes arrive
 PHASE_DOWNLOAD = "downloading"
+PHASE_CONVERT = "converting"
 PHASE_TAG = "tagging"
 PHASE_ART = "art"
-PHASE_DONE = "done"
+PHASE_DONE = "done"                # always sent last, even for a skipped song
 
 
 def _noop(*_args, **_kwargs):
@@ -80,7 +87,7 @@ def _write_art_file(art_bytes: bytes, art_path: Path) -> bool:
     return True
 
 
-def _apply_video_metadata(track, info, index, mp3_path):
+def _apply_video_metadata(track, info, index, mp3_path, width=2):
     """
     For direct-source tracks (YouTube Music), upgrade the flat playlist
     metadata with the downloaded video's full info — real track/artist/album
@@ -99,7 +106,7 @@ def _apply_video_metadata(track, info, index, mp3_path):
         art_url=track.art_url or info.get("thumbnail"),
     )
     new_path = mp3_path.with_name(
-        naming.track_filename(index, track.title, MP3_EXTENSION)
+        naming.track_filename(index, track.title, MP3_EXTENSION, width)
     )
     if new_path != mp3_path and not new_path.exists():
         mp3_path.replace(new_path)
@@ -115,6 +122,7 @@ def _sync_one_track(
     on_log,
     is_cancelled,
     result: PlaylistResult,
+    width: int = 2,
 ) -> None:
     label = f"{track.artist} — {track.title}"
 
@@ -133,19 +141,23 @@ def _sync_one_track(
     if is_cancelled():
         return
 
-    mp3_name = naming.track_filename(index, track.title, MP3_EXTENSION)
+    mp3_name = naming.track_filename(index, track.title, MP3_EXTENSION, width)
     mp3_path = folder / mp3_name
     art_path = mp3_path.with_suffix(ART_EXTENSION)
 
+    def download_progress(frac):
+        if frac >= 1.0:
+            on_track_progress(index, PHASE_CONVERT, track.title)
+        else:
+            on_track_progress(index, PHASE_DOWNLOAD, track.title, frac)
+
     info = {}
     try:
-        on_track_progress(index, PHASE_DOWNLOAD, track.title)
+        on_track_progress(index, PHASE_PREPARE, track.title)
         youtube_download.download_audio(
             video_url,
             mp3_path,
-            on_progress=lambda frac: on_track_progress(
-                index, PHASE_DOWNLOAD, track.title, frac
-            ),
+            on_progress=download_progress,
             info_out=info,
         )
     except youtube_download.FfmpegMissingError:
@@ -159,7 +171,9 @@ def _sync_one_track(
         return
 
     if track.source_url:
-        track, mp3_path = _apply_video_metadata(track, info, index, mp3_path)
+        track, mp3_path = _apply_video_metadata(
+            track, info, index, mp3_path, width
+        )
         mp3_name = mp3_path.name
         art_path = mp3_path.with_suffix(ART_EXTENSION)
         label = f"{track.artist} — {track.title}"
@@ -187,7 +201,6 @@ def _sync_one_track(
         on_log(f"  ⚠ No album art available for {label} "
                f"(default label on-device).")
 
-    on_track_progress(index, PHASE_DONE, track.title)
     on_log(f"  ✓ {mp3_name}")
     result.synced += 1
 
@@ -227,12 +240,48 @@ def _sync_one_playlist(
             title, phase, frac,
         )
 
-    for i, track in enumerate(tracks, start=1):
-        if is_cancelled():
-            break
-        _sync_one_track(
-            track, i, folder, track_progress, on_log, is_cancelled, result
-        )
+    width = max(2, len(str(len(tracks))))  # 3 digits once there are 100
+    def sync_track(i, track):
+        # Own result per song, merged under the lock: += isn't thread-safe.
+        one = PlaylistResult(name=playlist.name, folder=folder_name)
+        try:
+            _sync_one_track(
+                track, i, folder, track_progress, on_log, is_cancelled, one,
+                width,
+            )
+        finally:
+            track_progress(i, PHASE_DONE, track.title)
+            with lock:
+                result.synced += one.synced
+                result.skipped_no_match += one.skipped_no_match
+                result.skipped_error += one.skipped_error
+
+    lock = threading.Lock()
+    queue = iter(enumerate(tracks, start=1))
+    errors = []
+
+    def worker():
+        while not is_cancelled():
+            with lock:
+                item = None if errors else next(queue, None)
+            if item is None:
+                return
+            try:
+                sync_track(*item)
+            except Exception as e:      # fatal: stop handing out songs
+                with lock:
+                    errors.append(e)
+
+    # Daemon threads, not ThreadPoolExecutor: the executor is joined at exit,
+    # which would keep downloading after the window is closed.
+    workers = [threading.Thread(target=worker, daemon=True)
+               for _ in range(min(PARALLEL_SONGS, len(tracks)))]
+    for w in workers:
+        w.start()
+    for w in workers:
+        w.join()
+    if errors:
+        raise errors[0]
 
     return result
 
@@ -254,13 +303,17 @@ def sync_playlists(
                         track_total, title, phase, frac)
       on_log(message)
       is_cancelled() -> bool   # polled between tracks/playlists
+
+    PARALLEL_SONGS songs run at once, so on_track_progress, on_log and
+    is_cancelled are called from several threads, with songs interleaved.
+
       fetch_tracks(playlist, on_log) -> list[TrackInfo]
                                # default: Spotify playlist via `sp`. Other
                                # sources (YouTube Music) pass their own and
                                # sp=None.
 
     Caps: the caller (GUI) is expected to have already limited the selection to
-    MAX_FOLDER_PLAYLISTS, but the 15-song per-folder cap is enforced here.
+    MAX_FOLDER_PLAYLISTS, but the 100-song per-folder cap is enforced here.
 
     Returns a SyncSummary; raises FfmpegMissingError if ffmpeg is absent
     (nothing can be produced without it).

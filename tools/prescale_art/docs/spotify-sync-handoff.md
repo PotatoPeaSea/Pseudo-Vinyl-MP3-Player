@@ -32,7 +32,7 @@ playlist/track metadata and album art (its API can't serve audio).
 | `youtube_download.py` | `download_audio()` (yt-dlp + ffmpeg MP3 postproc); `FfmpegMissingError` / `DownloadError`. |
 | `tagger.py` | `fetch_art_bytes()`, `write_tags()` (TIT2/TPE1/TALB/APIC — first tag-*writing* in the project). |
 | `naming.py` | Filesystem-safe `sanitize_playlist_name`, `sanitize_song_title`, `track_filename`. |
-| `limits.py` | `MAX_SONGS_PER_PLAYLIST=15`, `MAX_FOLDER_PLAYLISTS=7`, `ART_SIZE=240` — mirror of firmware caps. |
+| `limits.py` | `MAX_SONGS_PER_PLAYLIST=100`, `MAX_FOLDER_PLAYLISTS=7`, `ART_SIZE=240` — mirror of firmware caps. |
 | `sync_pipeline.py` | `sync_playlists(...)` orchestrator: search→download→tag→`.art`, all cap enforcement + logging. |
 
 ### New — GUI + test

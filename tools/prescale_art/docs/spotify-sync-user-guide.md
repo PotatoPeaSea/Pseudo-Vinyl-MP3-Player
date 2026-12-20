@@ -187,7 +187,7 @@ Here's the Spotify Sync tab top to bottom:
         [   ♫  Press to Cut the Record  ♫   ]      ← Start (disabled until ready)
 
   ▬▬▬▬▬▬▬▬▬▬░░░░░░░░░░░░░░░░░░░░                    ← progress bar
-  Playlist 1/2 · Track 8/15 · downloading · "Song Name"   ← progress label
+  Playlist 1/2 · 7 of 15 songs finished                  ← progress label
 
   ┌─────────────────────────────────────────────┐
   │ ▶ Focus                                       │  ← activity log
@@ -201,11 +201,12 @@ Here's the Spotify Sync tab top to bottom:
 | **Link Spotify Account** | Opens your browser to log in to Spotify. After linking it becomes **Re-link / Switch Account**. |
 | **link status** (text beside the button) | Shows `Not linked`, `Opening browser…`, or `Linked as <your name>` in green when connected. |
 | **Load My Playlists** | Enabled once linked. Fetches all your playlists (including private/collaborative) into the checklist. |
-| **Playlist checklist** | Scrollable list of your playlists with track counts. Tick the ones to sync. A playlist over 15 tracks shows an amber `⚠ only first 15 will sync`. |
+| **Playlist checklist** | Scrollable list of your playlists with track counts. Tick the ones to sync. A playlist over 100 tracks shows an amber `⚠ only first 100 will sync`. |
 | **Over-cap banner** | Appears in red only if you tick more than 7 playlists, telling you how many to uncheck. |
 | **Output** field + **Browse** | The folder where the finished playlist folders are written. This is your SD-card staging area. |
-| **Press to Cut the Record** (Start) | Stays disabled until you're linked, have ticked 1–7 playlists, and chosen an output folder. Click to begin. While running it turns red and reads **Stop the Press** — click again to stop after the current track. |
-| **Progress bar + label** | Live position: `Playlist x/y · Track a/b · <phase> · "title"`, where phase is searching / downloading / tagging / art. |
+| **Press to Cut the Record** (Start) | Stays disabled until you're linked, have ticked 1–7 playlists, and chosen an output folder. Click to begin. While running it turns red and reads **Stop the Press** — click again to stop after the songs in progress. |
+| **Progress bar + label** | Overall position: `Playlist x/y · a of b songs finished`. |
+| **Songs in progress** | Replaces the playlist list while syncing: up to 4 songs at once, each with its stage (searching / preparing / downloading % / converting / tagging / art) and a small bar. |
 | **Activity log** | A colour-coded running report: green ✓ for each finished track, amber ⚠ for skips (no match, over-cap), red ✗ for errors, plus a per-playlist summary at the end. |
 
 ---
@@ -224,8 +225,8 @@ Here's the Spotify Sync tab top to bottom:
    in the checklist with their track counts.
 
 3. **Tick what you want.** Check up to **7** playlists. Watch for warnings:
-   - A row saying `⚠ only first 15 will sync` means that playlist is longer than
-     the device's 15-song limit — only its first 15 tracks (in Spotify order)
+   - A row saying `⚠ only first 100 will sync` means that playlist is longer than
+     the device's 100-song limit — only its first 100 tracks (in Spotify order)
      will be included.
    - A red banner means you've ticked more than 7 playlists; untick some until
      it disappears.
@@ -241,7 +242,7 @@ Here's the Spotify Sync tab top to bottom:
    - generates the matching `.art` file for the round display.
 
    The progress bar and log update live. You can click **Stop the Press** to
-   halt cleanly after the current track.
+   halt cleanly after the songs in progress.
 
 6. **Read the summary.** When it finishes, the log prints a per-folder tally,
    e.g. `Road Trip Mix/ — 14 synced, 0 no-match, 0 failed, 0 over-cap`, and the
@@ -257,11 +258,11 @@ so what you see in the app is what the device will show.
 
 | Limit | Value | What the tool does |
 |---|---|---|
-| Songs per playlist folder | **15** | Syncs the first 15 in Spotify order; logs the rest as skipped (never silently dropped). Row warning: `⚠ only first 15 will sync`. |
+| Songs per playlist folder | **100** | Syncs the first 100 in Spotify order; logs the rest as skipped (never silently dropped). Row warning: `⚠ only first 100 will sync`. |
 | Playlist folders on the card | **7** | Ticking more than 7 shows a red banner and disables **Start**. (The firmware's real limit is 8, but one slot is always the automatic **All Songs** entry, leaving 7 for your folders.) |
 
 **About the device's "All Songs" view:** the player shows an automatic *All
-Songs* entry alongside your folders, but it lists at most 15 songs *total*
+Songs* entry alongside your folders, but it lists at most 100 songs *total*
 across the whole card. Once you've synced more than roughly one playlist's
 worth, All Songs shows only an arbitrary subset — browse your named playlist
 folders instead. It's not a complete index of the card.

@@ -69,11 +69,13 @@ def sanitize_song_title(title: str) -> str:
     return cleaned or "Untitled"
 
 
-def track_filename(index: int, title: str, extension: str) -> str:
+def track_filename(index: int, title: str, extension: str, width: int = 2) -> str:
     """
     'NN - Title.ext' with a zero-padded 1-based track number.
 
     The numeric prefix preserves playlist order on-device, since the firmware
     sorts by filename-derived title. `extension` includes the dot ('.mp3').
+    `width` is the digit count; a 100-track folder needs 3, or "100" would
+    sort between "10" and "11".
     """
-    return f"{index:02d} - {sanitize_song_title(title)}{extension}"
+    return f"{index:0{width}d} - {sanitize_song_title(title)}{extension}"

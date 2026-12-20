@@ -58,6 +58,12 @@ class SpotifySyncTab:
         self.is_busy = False
         self.cancel_requested = False
 
+        # Live song status: written by the sync threads, drawn by _draw_songs.
+        self._songs_lock = threading.Lock()
+        self._active_songs = {}           # track index -> (title, phase, frac)
+        self._songs_done = 0
+        self._songs_pos = (1, 1, 0)       # playlist pos, playlists, tracks
+
         self._build_ui()
         self._init_source()
 
@@ -129,6 +135,7 @@ class SpotifySyncTab:
     def _build_common_ui(self, f):
         # ── Scrollable playlist checklist ────────────────────────────────
         list_border = tk.Frame(f, bg=C["border"], bd=2, relief="sunken")
+        self.list_border = list_border
         list_border.pack(fill="both", expand=True)
 
         self.list_canvas = tk.Canvas(
@@ -216,6 +223,30 @@ class SpotifySyncTab:
         )
         self.progress_label.pack(fill="x", pady=(0, 6))
 
+        # ── Songs in progress (takes the playlist list's place while syncing)
+        self.songs_frame = tk.Frame(f, bg=C["surface"], padx=8, pady=4)
+        self.song_rows = []
+        for _ in range(sync_pipeline.PARALLEL_SONGS):
+            row = tk.Frame(self.songs_frame, bg=C["surface"])
+            row.pack(fill="x", pady=1)
+            bar = tk.Canvas(
+                row, width=110, height=8, bg=C["progress_bg"],
+                highlightthickness=0, bd=0,
+            )
+            bar.pack(side="right")
+            phase = tk.Label(
+                row, font=(FONT_FAMILY, 9, "italic"), width=16, anchor="e",
+                bg=C["surface"], fg=C["accent"],
+            )
+            phase.pack(side="right", padx=(6, 8))
+            # width=1 so a long title is clipped instead of widening the row
+            title = tk.Label(
+                row, font=(FONT_FAMILY, 9), anchor="w", width=1,
+                bg=C["surface"], fg=C["text"],
+            )
+            title.pack(side="left", fill="x", expand=True)
+            self.song_rows.append((title, phase, bar))
+
         # ── Activity log ─────────────────────────────────────────────────
         log_border = tk.Frame(f, bg=C["border"], bd=2, relief="sunken")
         log_border.pack(fill="both", expand=True)
@@ -264,6 +295,65 @@ class SpotifySyncTab:
                 )
             self.progress_label.configure(text=text)
         self.root.after(0, _update)
+
+    # How far through a song each phase starts, for the per-song bars.
+    PHASE_START = {
+        sync_pipeline.PHASE_SEARCH: 0.05,
+        sync_pipeline.PHASE_PREPARE: 0.15,
+        sync_pipeline.PHASE_DOWNLOAD: 0.5,
+        sync_pipeline.PHASE_CONVERT: 0.65,
+        sync_pipeline.PHASE_TAG: 0.9,
+        sync_pipeline.PHASE_ART: 0.95,
+    }
+
+    def _on_track_progress(self, p_pos, p_total, t_idx, t_total,
+                           title, phase, frac):
+        """Called from the sync threads; only records state."""
+        with self._songs_lock:
+            if self._songs_pos != (p_pos, p_total, t_total):
+                self._songs_pos = (p_pos, p_total, t_total)
+                self._active_songs.clear()
+                self._songs_done = 0
+            if phase == sync_pipeline.PHASE_DONE:
+                self._active_songs.pop(t_idx, None)
+                self._songs_done += 1
+            else:
+                self._active_songs[t_idx] = (title, phase, frac)
+
+    def _draw_songs(self):
+        """Redraw song rows and overall bar; reschedules itself while busy."""
+        if not self.is_busy:
+            return
+        with self._songs_lock:
+            songs = sorted(self._active_songs.items())
+            done = self._songs_done
+            p_pos, p_total, t_total = self._songs_pos
+
+        partial = 0.0
+        for n, (title_lbl, phase_lbl, bar) in enumerate(self.song_rows):
+            bar.delete("all")
+            if n >= len(songs):
+                title_lbl.configure(text="")
+                phase_lbl.configure(text="")
+                continue
+            idx, (title, phase, frac) = songs[n]
+            amount = self.PHASE_START.get(phase, 0.0)
+            if phase == sync_pipeline.PHASE_DOWNLOAD and frac:
+                amount += 0.15 * frac
+                phase = f"{phase} {frac:.0%}"
+            partial += amount
+            title_lbl.configure(text=f"{idx}. {title}")
+            phase_lbl.configure(text=phase)
+            bar.create_rectangle(
+                0, 0, int(110 * amount), 8, fill=C["progress_fill"], outline=""
+            )
+
+        if t_total:
+            self._set_progress(
+                (p_pos - 1 + (done + partial) / t_total) / p_total,
+                f"Playlist {p_pos}/{p_total} · {done} of {t_total} songs finished",
+            )
+        self.root.after(150, self._draw_songs)
 
     # ── Link flow ────────────────────────────────────────────────────────
 
@@ -424,7 +514,7 @@ class SpotifySyncTab:
         if self.is_busy:
             # acts as cancel while running
             self.cancel_requested = True
-            self._log_ts("■ Stopping after the current track…", "warning")
+            self._log_ts("■ Stopping after the songs in progress…", "warning")
             return
 
         selected = self._selected()
@@ -436,6 +526,13 @@ class SpotifySyncTab:
         self.cancel_requested = False
         self._clear_log()
         self._set_progress(0.0, "Starting…")
+        with self._songs_lock:
+            self._active_songs.clear()
+            self._songs_done = 0
+            self._songs_pos = (1, len(selected), 0)
+        self.list_border.pack_forget()
+        self.songs_frame.pack(fill="x", before=self.out_row)
+        self._draw_songs()
         self.start_btn.configure(
             text="■  Stop the Press  ■", bg=C["error"], fg=C["text"]
         )
@@ -446,19 +543,10 @@ class SpotifySyncTab:
         ).start()
 
     def _sync_worker(self, selected, output):
-        total = len(selected)
-
-        def on_track_progress(p_pos, p_total, t_idx, t_total, title, phase, frac):
-            base = (p_pos - 1) / p_total
-            within = (t_idx - 1 + (frac or 0.0)) / max(t_total, 1) / p_total
-            label = (f'Playlist {p_pos}/{p_total} · Track {t_idx}/{t_total} '
-                     f'· {phase} · "{title}"')
-            self._set_progress(base + within, label)
-
         try:
             summary = self._run_sync(
                 selected, output,
-                on_track_progress=on_track_progress,
+                on_track_progress=self._on_track_progress,
                 on_log=lambda m: self._log_ts(*self._tag_for(m)),
                 is_cancelled=lambda: self.cancel_requested,
             )
@@ -488,6 +576,8 @@ class SpotifySyncTab:
 
     def _finish_sync(self, summary):
         self.is_busy = False
+        self.songs_frame.pack_forget()
+        self.list_border.pack(fill="both", expand=True, before=self.out_row)
         self.start_btn.configure(
             text="♫  Press to Cut the Record  ♫",
             bg=C["accent"], fg=C["text_dark"],

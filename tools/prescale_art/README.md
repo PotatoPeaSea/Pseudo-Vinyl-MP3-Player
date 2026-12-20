@@ -115,9 +115,10 @@ These mirror the firmware's hard RAM limits (`firmware/src/config.h`) — the
 tool warns and refuses to exceed them rather than producing a card the device
 would truncate unpredictably:
 
-- **15 songs per playlist folder.** A larger playlist syncs its first 15 (in
+- **100 songs per playlist folder** (needs the `lvgl-psram` firmware; older
+  firmware only shows 15). A larger playlist syncs its first 100 (in
   Spotify order); the rest are logged as skipped, never dropped silently. A
-  row-level `⚠ only first 15 will sync` warning shows in the picker.
+  row-level `⚠ only first 100 will sync` warning shows in the picker.
 - **7 playlist folders.** The firmware's playlist limit is 8, but one slot is
   the synthesized **All Songs** entry, so only 7 real folders appear
   on-device. Selecting more than 7 shows a banner and disables **Start**.
@@ -127,6 +128,6 @@ would truncate unpredictably:
 - Track filenames are prefixed with a zero-padded number (`01 - Title.mp3`) to
   preserve playlist order — the firmware sorts by filename, so this prefix is
   visible in the song title on-screen. It's the only way to keep order.
-- The device's **All Songs** view is capped at 15 songs *total* across the
+- The device's **All Songs** view is capped at 100 songs *total* across the
   whole card, so once you've synced more than about one playlist it shows an
   arbitrary subset — browse per-folder playlists instead.

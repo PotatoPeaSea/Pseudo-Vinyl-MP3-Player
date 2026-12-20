@@ -7,6 +7,7 @@ deep in a postprocessor with a cryptic message.
 """
 
 import shutil
+import time
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -23,6 +24,11 @@ except ImportError as e:  # pragma: no cover - import guard
 # installed (Node.js is the common one on Windows). Needs `yt-dlp[default]`,
 # which pulls in the yt-dlp-ejs solver scripts.
 JS_RUNTIMES = {"deno": {}, "node": {}, "bun": {}}
+
+
+# Whole-song attempts, for dropped connections and failed conversions. yt-dlp's
+# own "retries" (0 by default when used as a library) covers shorter blips.
+ATTEMPTS = 3
 
 
 class FfmpegMissingError(RuntimeError):
@@ -64,8 +70,9 @@ def download_audio(
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     # yt-dlp appends the codec extension to `outtmpl`, so give it the stem and
-    # let the MP3 postprocessor produce '<stem>.mp3'.
-    stem = out_path.with_suffix("")
+    # let the MP3 postprocessor produce '<stem>.mp3'. Titles can contain dots
+    # ("ft. X"), so only ever append to the stem, never with_suffix() it.
+    stem = str(out_path.with_suffix(""))
 
     def _hook(d):
         if not on_progress:
@@ -84,7 +91,7 @@ def download_audio(
         "noprogress": True,
         "noplaylist": True,
         "format": "bestaudio/best",
-        "outtmpl": str(stem) + ".%(ext)s",
+        "outtmpl": stem.replace("%", "%%") + ".%(ext)s",
         "postprocessors": [
             {
                 "key": "FFmpegExtractAudio",
@@ -94,17 +101,26 @@ def download_audio(
         ],
         "progress_hooks": [_hook],
         "js_runtimes": JS_RUNTIMES,
+        "retries": 5,
+        "fragment_retries": 5,
     }
 
-    try:
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(url, download=True)
-        if info_out is not None and info:
-            info_out.update(ydl.sanitize_info(info))
-    except yt_dlp.utils.DownloadError as e:
-        raise DownloadError(f"yt-dlp failed for {url}: {e}") from e
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(url, download=True)
+            break
+        except yt_dlp.utils.DownloadError as e:
+            permanent = any(s in str(e).lower() for s in (
+                "video unavailable", "video is unavailable", "private video",
+                "sign in", "has been removed"))
+            if permanent or attempt == ATTEMPTS:
+                raise DownloadError(f"yt-dlp failed for {url}: {e}") from e
+            time.sleep(2 * attempt)
+    if info_out is not None and info:
+        info_out.update(ydl.sanitize_info(info))
 
-    produced = stem.with_suffix(".mp3")
+    produced = Path(stem + ".mp3")
     if not produced.exists():
         raise DownloadError(
             f"Download finished but no MP3 was produced for {url} "

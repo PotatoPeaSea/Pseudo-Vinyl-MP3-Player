@@ -50,6 +50,9 @@
 // entirely. 10KB is the compromise — underrun telemetry in the data
 // callback measures whether it is enough. Allocated once at boot.
 #define BT_RINGBUF_BYTES    (10 * 1024)
+// Connected but no media stream for this long while a song is waiting: drop
+// and rebuild the link. The library's own media start takes 10-20s.
+#define STREAM_HOLD_MAX_MS  30000
 // Cap on the discovery list — every entry costs a String on the heap and a
 // ~700-byte LVGL button; without a cap a busy radio environment grows it
 // unbounded.

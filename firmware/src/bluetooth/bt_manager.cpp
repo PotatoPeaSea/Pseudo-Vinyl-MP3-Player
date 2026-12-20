@@ -16,19 +16,24 @@ public:
     // does the retrying instead, with scans in between.
     void disableLibraryRetry() { is_target_status_active = false; }
 
-    void callDevice(const uint8_t *addr) {
+    // Returns false if the call could not be placed yet; try again shortly.
+    bool callDevice(const uint8_t *addr) {
         if (s_a2d_state != APP_AV_STATE_DISCOVERING &&
-            s_a2d_state != APP_AV_STATE_UNCONNECTED) return;   // busy
+            s_a2d_state != APP_AV_STATE_UNCONNECTED) return false;   // busy
+        // Only ever call by ending a running scan. Connecting directly would
+        // leave the library in UNCONNECTED, where it ignores the "connected"
+        // event and never starts the audio stream.
+        if (!discovery_active) {
+            esp_bt_gap_start_discovery(ESP_BT_INQ_MODE_GENERAL_INQUIRY, 10, 0);
+            return false;
+        }
         memcpy(peer_bd_addr, addr, ESP_BD_ADDR_LEN);
         memcpy(last_connection, addr, ESP_BD_ADDR_LEN);   // disconnect() uses it
-        if (discovery_active) {
-            // Same path as a scan hit: the library connects to peer_bd_addr
-            // once the scan has stopped
-            s_a2d_state = APP_AV_STATE_DISCOVERED;
-            esp_bt_gap_cancel_discovery();
-        } else {
-            esp_a2d_connect(peer_bd_addr);
-        }
+        // Same path as a scan hit: the library connects to peer_bd_addr
+        // once the scan has stopped
+        s_a2d_state = APP_AV_STATE_DISCOVERED;
+        esp_bt_gap_cancel_discovery();
+        return true;
     }
 };
 static DirectA2DPSource a2dp;
@@ -53,6 +58,7 @@ static volatile bool saveAddr = false;      // write to NVS from maintain()
 static volatile uint32_t nextCallMs = 0;
 #define BT_FIRST_CALL_MS   2000     // after start or a dropout
 #define BT_CALL_RETRY_MS   15000    // a failed call takes ~5s; scans run between
+#define BT_CALL_BUSY_MS    500      // call not placed: scan not running yet, or busy
 static RingbufHandle_t audioRb = nullptr;
 static Preferences prefs;
 
@@ -84,7 +90,6 @@ static volatile uint32_t lastProducerWrite = 0;   // millis() of last writeAudio
 // continuous send timeouts we force a disconnect; discovery then finds the
 // target again and the connect path rebuilds the media stream fresh.
 static volatile uint16_t consecTimeouts = 0;
-static volatile bool reconnectPending = false;
 
 // Feed PCM to the BT stack; zero-fill on underrun so the stream never stalls
 static int32_t dataCallback(uint8_t *data, int32_t len) {
@@ -147,6 +152,16 @@ static bool ssidCallback(const char *ssid, esp_bd_addr_t address, int rssi) {
 }
 
 static void connectionStateChanged(esp_a2d_connection_state_t state, void *) {
+    // After a dropout, give the library time to settle before calling back.
+    // Set before `connected` changes, because maintain() polls both from the
+    // UI task and would otherwise call while the library is still tearing down.
+    static bool linkUp = false;
+    if (state == ESP_A2D_CONNECTION_STATE_CONNECTED) {
+        linkUp = true;
+    } else if (linkUp) {
+        nextCallMs = millis() + BT_FIRST_CALL_MS;
+        if (state == ESP_A2D_CONNECTION_STATE_DISCONNECTED) linkUp = false;
+    }
     connected = (state == ESP_A2D_CONNECTION_STATE_CONNECTED);
     Serial.printf("[BT] state=%d free=%u largest=%u\n", (int)state,
                   ESP.getFreeHeap(), ESP.getMaxAllocHeap());
@@ -179,10 +194,6 @@ static void connectionStateChanged(esp_a2d_connection_state_t state, void *) {
             // The library does NOT rescan after a disconnect or a failed
             // call, so restart discovery ourselves. maintain() also calls the
             // saved speaker directly.
-            if (reconnectPending) {
-                reconnectPending = false;
-                nextCallMs = millis() + BT_FIRST_CALL_MS;
-            }
             esp_bt_gap_start_discovery(ESP_BT_INQ_MODE_GENERAL_INQUIRY, 10, 0);
             break;
     }
@@ -270,9 +281,12 @@ void BtMgr::maintain() {
     if (connected || !haveAddr) return;
     uint32_t now = millis();
     if ((int32_t)(now - nextCallMs) < 0) return;
-    nextCallMs = now + BT_CALL_RETRY_MS;
-    Serial.printf("[BT] Calling saved speaker: %s\n", targetName.c_str());
-    a2dp.callDevice(targetAddr);
+    if (a2dp.callDevice(targetAddr)) {
+        nextCallMs = now + BT_CALL_RETRY_MS;
+        Serial.printf("[BT] Calling saved speaker: %s\n", targetName.c_str());
+    } else {
+        nextCallMs = now + BT_CALL_BUSY_MS;
+    }
 }
 
 void BtMgr::stop() {
@@ -332,6 +346,12 @@ bool BtMgr::scanListChanged() {
     return true;
 }
 
+void BtMgr::restartLink() {
+    if (!connected) return;
+    Serial.println("[BT] Connected but not streaming — forcing reconnect");
+    a2dp.disconnect();
+}
+
 size_t BtMgr::writeAudio(const uint8_t *data, size_t len) {
     if (!started || !connected || !audioRb) {
         return len;   // drop silently; caller gates on isConnected()
@@ -355,7 +375,6 @@ size_t BtMgr::writeAudio(const uint8_t *data, size_t len) {
     // (see the stall-watchdog note at the top of this file)
     if (++consecTimeouts >= 8 && connected) {
         consecTimeouts = 0;
-        reconnectPending = true;
         Serial.println("[BT] Media stream stalled >4s — forcing reconnect");
         a2dp.disconnect();
     }

@@ -1,162 +1,134 @@
-"""Fusion 360 script: print-in-place hinged enclosure for MP3PlayerPCB_v3.
+"""Fusion 360 script: print-in-place turntable-style dust cover for the v3 enclosure.
 
-Same outside size, cavity, ports and button caps as enclosure_v3_fusion.py (whose
-parameters and helpers are reused), but split at mid height (z = 1.6, the board top)
-with a hinge on the antenna end (+x) and a snap latch on the knob end (-x).
-The hinge axis is at mid height, so with the lid opened 180 degrees both halves lie
-flat on the bed and print in one go without supports.
+Run after enclosure_v3_fusion.py, in the same design. The electronics stay enclosed by
+the case and 'Lid v3', screwed together from below. This adds a cover that folds down over the screen,
+hinged on the back (antenna end, +x) of a copy of the 'Case v3' body. The knob and
+buttons stay clear of it. The hinge sits halfway between the case bottom and the
+cover's top face, so with the cover opened 180 degrees both lie flat on the bed and
+print in one go without supports.
 
-Creates (and replaces on re-run) one component, 'Enclosure PIP', holding 'Case PIP'
-and 'Lid PIP' joined by a revolute joint (0 = closed, 180 = open / print pose).
+Also exports every printable part as STL, turned to its print orientation.
+
+Creates (and replaces on re-run) one component, 'Enclosure PIP', holding 'Case PIP' and
+'Cover PIP' joined by a revolute joint (0 = closed, 180 = open / print pose).
 """
-import adsk.core, adsk.fusion, math, importlib.util, os
+import adsk.core, adsk.fusion, math, importlib.util, os, struct
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _s = importlib.util.spec_from_file_location('encl_v3', os.path.join(HERE, 'enclosure_v3_fusion.py'))
 E = importlib.util.module_from_spec(_s)
 _s.loader.exec_module(E)
-P, box, cyl, bop, rrect, tbm = E.P, E.box, E.cyl, E.bop, E.rrect, E.tbm
+P, box, bop, rrect, tbm = E.P, E.box, E.bop, E.rrect, E.tbm
 
 # ---- parameters (mm) -------------------------------------------------------
 TOP_NAME = 'Enclosure PIP'
-CAV = (E.BOARD[0] - E.CLR, E.BOARD[1] - E.CLR, E.BOARD[2] + E.CLR, E.BOARD[3] + E.CLR_USB)
-OUT = (CAV[0] - E.WALL, CAV[1] - E.WALL, CAV[2] + E.WALL, CAV[3] + E.WALL_USB)
-R_IN, R_OUT = 1.0 + min(E.CLR, E.CLR_USB), 1.0 + E.CLR + E.WALL
-Z_FLOOR = -(E.BATT_GAP + E.BATT_T)
-Z_BOT, Z_TOP = Z_FLOOR - E.FLOOR, E.LID_Z + E.LID_T
-SPLIT = (Z_BOT + Z_TOP) / 2          # 1.6: equal halves, so both sit on the bed when open
-RIM_GAP = 0.1                        # lid rim sits this far above the case rim
-EDGE = 0.8                           # 45 degree chamfer on both bed faces
+STL = 'Enclosure_v3_print_in_place.stl'
+OUT = (E.BOARD[0] - E.CLR - E.WALL, E.BOARD[1] - E.CLR - E.WALL,
+       E.BOARD[2] + E.CLR + E.WALL, E.BOARD[3] + E.CLR_USB + E.WALL_USB)
+Z_BOT, DECK = -(E.BATT_GAP + E.BATT_T) - E.FLOOR, E.LID_Z + E.LID_T
+YC = (OUT[1] + OUT[3]) / 2
+# cover plate
+C_X0, C_T, C_GAP = 120.0, 2.5, 0.1   # front edge (clears knob, buttons and LEDs), thickness, gap to the deck
+C_Z0, C_Z1 = DECK + C_GAP, DECK + C_GAP + C_T
+C_R, EDGE = 3.4, 0.8
+B_GAP, B_T, B_Z = 0.5, 2.4, 6.85     # back panel: gap to the case, thickness, lower edge
 # hinge
 HR, H_OFF = 3.0, 3.5                 # knuckle radius, axis distance from the wall (0.5 mm running gap)
-H_N, H_GAP, H_LEN = 5, 0.5, 36.0     # knuckles (case, lid, case, lid, case), axial gap, total length
+H_N, H_GAP, H_LEN = 5, 0.5, 36.0     # knuckles (case, cover, case, cover, case), axial gap, total length
 CONE_R, CONE_H = 2.2, 1.9            # 45 degree cone pins; 0.5 axial gap = 0.35 mm normal clearance
-AX, AZ = OUT[2] + H_OFF, SPLIT
-YC = (OUT[1] + OUT[3]) / 2
-# latch: flexible arm on the lid, outside the case wall
-L_W, L_T, L_GAP = 12.0, 1.4, 0.5     # width, thickness, gap to the wall
-L_ROOT, L_HOOK, L_TIP = 9.5, -1.0, -3.6
-L_BUMP = 0.9                         # bump height from the arm (0.4 mm past the wall face)
-# tongues on the case rim, inside the lid wall
-T_H, T_T, T_CLR = 1.5, 0.9, 0.2
-ENC_SLOT = 2.6                       # encoder hole stretched this far away from the hinge
-DRIFT = 0.19                         # sideways travel per mm of lift where the buttons are
+AX, AZ = OUT[2] + H_OFF, (Z_BOT + C_Z1) / 2
+# one-way stop: printed open at 180, folded up past a click once, then the cover stops at ST_A.
+# Two blades on the case back flex sideways; ST_* are x from the axis / distance from the hinge centre
+ST_A = 86.0                          # stop angle (deg); about 3 deg either way from hinge play
+ST_KN, ST_PANEL = 14.7, 16.3         # outer knuckles and back panel end here to make room
+ST_U0, ST_U1, ST_BARB = 16.8, 18.0, 15.5   # blade inner / outer face, barb tip (0.8 mm overlap with the panel)
+ST_X0, ST_X1, ST_LAND = 5.2, 7.7, 0.8      # barb start / end, barb tip height
+# side clips: flexible tabs that snap into grooves in the case walls
+K_X0, K_X1, K_T, K_GAP = 146.0, 156.0, 1.2, 0.3
+K_HOOK, K_TIP, K_BUMP, K_GROOVE = 6.0, 4.4, 0.6, 0.45
+N = math.sqrt(0.5)
 
 
-def halfspace_cut(b, px, pz, nx, nz, y0, y1):
-    """Remove everything on the +n side of the line through (px, pz) in the xz plane."""
+def obox(c, lv, wv, l, w, h):
+    return tbm.createBox(adsk.core.OrientedBoundingBox3D.create(
+        P(*c), adsk.core.Vector3D.create(*lv), adsk.core.Vector3D.create(*wv), l / 10, w / 10, h / 10))
+
+
+def web(xw, s, y0, y1):
+    """Block from x = xw to the knuckle, below (s=-1) or above (s=1) the axis, with a 45 degree outer face."""
+    t = HR * N
+    zfar = AZ + s * (t + AX + t - xw)
+    b = box(xw, y0, min(AZ, zfar), AX + t, y1, max(AZ, zfar))
     S = 60.0
-    c = P(px + nx * S / 2, (y0 + y1) / 2, pz + nz * S / 2)
-    obb = adsk.core.OrientedBoundingBox3D.create(
-        c, adsk.core.Vector3D.create(nx, 0, nz), adsk.core.Vector3D.create(0, 1, 0),
-        S / 10, (y1 - y0 + 2) / 10, 2 * S / 10)
-    return bop(b, tbm.createBox(obb), 'd')
-
-
-def prism_xz(pts, y0, y1):
-    """Convex polygon in xz extruded along y."""
-    cx, cz = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
-    xs, zs = [p[0] for p in pts], [p[1] for p in pts]
-    b = box(min(xs), y0, min(zs), max(xs), y1, max(zs))
-    for i in range(len(pts)):
-        (x0, z0), (x1, z1) = pts[i], pts[(i + 1) % len(pts)]
-        if abs(x0 - x1) < 1e-9 or abs(z0 - z1) < 1e-9:
-            continue
-        L = math.hypot(x1 - x0, z1 - z0)
-        nx, nz = (z1 - z0) / L, -(x1 - x0) / L
-        if (cx - x0) * nx + (cz - z0) * nz > 0:
-            nx, nz = -nx, -nz
-        halfspace_cut(b, x0, z0, nx, nz, y0, y1)
-    return b
+    cut = obox((AX + t + N * S / 2, (y0 + y1) / 2, AZ + s * (t + N * S / 2)),
+               (N, 0, s * N), (0, 1, 0), S, y1 - y0 + 2, 2 * S)
+    return bop(b, cut, 'd')
 
 
 def ycyl(x, z, ya, yb, r, r2=None):
     return tbm.createCylinderOrCone(P(x, ya, z), r / 10, P(x, yb, z), (r if r2 is None else r2) / 10)
 
 
-def usb_stadium(ya, yb):
-    r = E.USB_R
-    x0, x1 = E.USB_XC - E.USB_W / 2, E.USB_XC + E.USB_W / 2
-    z0, z1 = E.USB_ZC - E.USB_H / 2, E.USB_ZC + E.USB_H / 2
-    s = box(x0 + r, ya, z0, x1 - r, yb, z1)
-    bop(s, box(x0, ya, z0 + r, x1, yb, z1 - r), 'u')
-    for sx in (x0 + r, x1 - r):
-        for sz in (z0 + r, z1 - r):
-            bop(s, ycyl(sx, sz, ya, yb, r), 'u')
-    return s
-
-
-def sd_cut():
-    s = box(E.SD_X0, OUT[1] - 1, E.SD_Z0, E.SD_X1, CAV[1] + 1, E.SD_Z1)
-    xc, zc = (E.SD_X0 + E.SD_X1) / 2, (E.SD_Z0 + E.SD_Z1) / 2
-    dy = OUT[1] - E.SD_DIMPLE_R + E.SD_DIMPLE_DEPTH
-    xa, xb = xc - E.SD_DIMPLE_LEN / 2, xc + E.SD_DIMPLE_LEN / 2
-    d = tbm.createCylinderOrCone(P(xa, dy, zc), E.SD_DIMPLE_R / 10, P(xb, dy, zc), E.SD_DIMPLE_R / 10)
-    for x in (xa, xb):
-        bop(d, tbm.createSphere(P(x, dy, zc), E.SD_DIMPLE_R / 10), 'u')
-    return s, d
-
-
 def knuckles(which):
-    """Knuckles + 45 degree webs for 'case' (even, web below) or 'lid' (odd, web above)."""
     seg = (H_LEN - (H_N - 1) * H_GAP) / H_N
-    s = -1 if which == 'case' else 1
-    t = HR / math.sqrt(2)
-    xw = OUT[2] - 0.5                                   # bite into the wall
-    out = None
+    res = []
     for i in range(H_N):
         if (i % 2 == 0) != (which == 'case'):
             continue
         y0 = YC - H_LEN / 2 + i * (seg + H_GAP)
         y1 = y0 + seg
+        y0, y1 = max(y0, YC - ST_KN), min(y1, YC + ST_KN)
         k = ycyl(AX, AZ, y0, y1, HR)
-        zr = AZ + s * (RIM_GAP if which == 'lid' else 0)
-        # wall bite stays on its own side of the split; the polygon's far edge is tangent to the knuckle
-        web = prism_xz([(xw, zr), (AX + t, zr), (AX + t, AZ + s * t),
-                        (xw, AZ + s * (t + AX + t - xw))], y0, y1)
-        bop(k, web, 'u')
-        if which == 'case':                             # cones point into the lid knuckles
-            if i > 0:
+        if which == 'case':
+            bop(k, web(OUT[2] - 0.5, -1, y0, y1), 'u')
+            if i > 0:                                   # cones point into the cover knuckles
                 bop(k, ycyl(AX, AZ, y0 + 0.01, y0 - CONE_H, CONE_R, CONE_R - CONE_H), 'u')
             if i < H_N - 1:
                 bop(k, ycyl(AX, AZ, y1 - 0.01, y1 + CONE_H, CONE_R, CONE_R - CONE_H), 'u')
-        else:                                           # sockets: the same cone shifted by the axial gap
-            for yf, d in ((y0, 1), (y1, -1)):
+        else:
+            bop(k, web(OUT[2] + B_GAP, 1, y0, y1), 'u')
+            for yf, d in ((y0, 1), (y1, -1)):           # sockets: the same cone shifted by the axial gap
                 bop(k, ycyl(AX, AZ, yf - d * 0.1, yf + d * CONE_H, CONE_R + 0.1, CONE_R - CONE_H), 'd')
-        out = k if out is None else bop(out, k, 'u')
-    return out
+        res.append(k)
+    return res
 
 
-def tongues(grow):
-    """Rim tongues on the -x and -y walls; grow > 0 gives the matching lid pockets."""
-    g = grow
-    z0, z1 = SPLIT - 0.8, SPLIT + T_H + g
-    t = box(CAV[0] - T_T - g, YC - 11 - g, z0, CAV[0] + (0.5 if g else 0), YC + 11 + g, z1)
-    for xa, xb in ((106, 116), (145, 168)):
-        bop(t, box(xa - g, CAV[1] - T_T - g, z0, xb + g, CAV[1] + (0.5 if g else 0), z1), 'u')
-    return t
+def catch(side):
+    """Stop blade with an inward barb: flat top holds the cover at ST_A, 45 degree underside lets it click past."""
+    t, S = math.radians(ST_A), 60.0
+    top = lambda x: 0.6 * math.sin(t) + (x + 0.6 * math.cos(t)) / math.tan(t)   # underside of the open back panel
+    zl = min(top(ST_X0), top(ST_X1)) - ST_LAND - (ST_U0 - ST_BARB)
+    ys = lambda a, b: sorted((YC + side * a, YC + side * b))
+    def half(px, py, pz, n, w):      # half space outside the plane through a point, normal n
+        return obox((px + n[0] * S / 2, py + n[1] * S / 2, pz + n[2] * S / 2), n, w, S, 2 * S, 2 * S)
+    ya, yb = ys(ST_U0, ST_U1)
+    c = box(OUT[2] - 0.4, ya, AZ + zl - 12, AX + ST_X1, yb, AZ + 3)
+    bop(c, half(AX + ST_X1, YC, AZ + zl, (N, 0, -N), (0, 1, 0)), 'd')
+    ya, yb = ys(ST_BARB, ST_U0 + 0.05)
+    b = box(AX + ST_X0, ya, AZ + zl - 1, AX + ST_X1, yb, AZ + 3)
+    bop(b, half(AX, YC + side * ST_U0, AZ + zl, (0, -side * N, -N), (1, 0, 0)), 'd')
+    bop(c, b, 'u')
+    return bop(c, half(AX - 0.6 * math.cos(t), YC, AZ + 0.6 * math.sin(t), (-math.cos(t), 0, math.sin(t)), (0, 1, 0)), 'd')
 
 
-def latch_arm():
-    y0, y1 = YC - L_W / 2, YC + L_W / 2
-    xi = OUT[0] - L_GAP                  # inner face of the arm
-    xo = xi - L_T
-    a = prism_xz([(OUT[0] + 1.0, Z_TOP), (xo + EDGE, Z_TOP), (xo, Z_TOP - EDGE),
-                  (xo, L_ROOT), (OUT[0] + 1.0, L_ROOT)], y0, y1)
-    bop(a, box(xo, y0, L_TIP, xi, y1, L_ROOT + 0.5), 'u')
-    bop(a, prism_xz([(xi - 0.1, L_HOOK - L_BUMP - 0.1), (xi, L_HOOK - L_BUMP), (xi + L_BUMP, L_HOOK),
-                     (xi, L_HOOK + L_BUMP), (xi - 0.1, L_HOOK + L_BUMP + 0.1)], y0, y1), 'u')
-    # finger flare at the tip
-    bop(a, prism_xz([(xo + 0.1, L_TIP), (xo - 1.0, L_TIP), (xo, L_TIP + 1.6), (xo + 0.1, L_TIP + 1.6)], y0, y1), 'u')
-    return a
+def vbar(y_face, depth, x0, x1):
+    """45 degree V ridge along x, apex 'depth' either side of the plane y = y_face."""
+    r = depth / N
+    return obox(((x0 + x1) / 2, y_face, K_HOOK), (0, N, N), (1, 0, 0), r, x1 - x0, r)
 
 
-def latch_groove():
-    c = 0.12
-    a = OUT[0] - L_GAP + L_BUMP + c * 1.414     # V apex
-    h = a - (OUT[0] - 0.2)
-    return prism_xz([(OUT[0] - 0.2, L_HOOK - h), (a, L_HOOK), (OUT[0] - 0.2, L_HOOK + h)],
-                    YC - L_W / 2 - 0.4, YC + L_W / 2 + 0.4)
+def clip(side):
+    """side = -1 for the -y wall, 1 for the +y wall."""
+    wall = OUT[1] if side < 0 else OUT[3]
+    yi, yo, yr = wall + side * K_GAP, wall + side * (K_GAP + K_T), wall - side * 2
+    c = box(K_X0, min(yi, yo), K_TIP, K_X1, max(yi, yo), C_Z1 - EDGE)
+    # root joins the tab to the plate, with the same 45 degree edge as the plate
+    root = box(K_X0, min(yr, yo), C_Z0, K_X1, max(yr, yo), C_Z1)
+    S = 20.0
+    bop(root, obox(((K_X0 + K_X1) / 2, yo + side * N * S / 2, C_Z1 - EDGE + N * S / 2),
+                   (0, side * N, N), (1, 0, 0), S, 30, 2 * S), 'd')
+    bop(c, root, 'u')
+    return bop(c, vbar(yi, K_BUMP, K_X0, K_X1), 'u')
 
 
 def chamfer(comp, edges, d):
@@ -168,110 +140,49 @@ def chamfer(comp, edges, d):
     return comp.features.chamferFeatures.add(inp)
 
 
-def oblique_tri(comp, c, up, za, zb, name):
-    """Button opening that leans with the lid's swing: offset 0 at zb (cap top), drifting -x below."""
-    prof = []
-    for z, dx in ((zb, 0.0), (za, -DRIFT * (zb - za))):
-        pi = comp.constructionPlanes.createInput()
-        pi.setByOffset(comp.xYConstructionPlane, E.V(z))
-        pl = comp.constructionPlanes.add(pi)
-        pl.isLightBulbOn = False
-        sk = comp.sketches.add(pl)
-        sk.name = name
-        pts = [adsk.core.Point3D.create((x + dx) / 10, y / 10, 0) for x, y in E.tri(c, up, off=0.3)]
-        for i in range(3):
-            sk.sketchCurves.sketchLines.addByTwoPoints(pts[i], pts[(i + 1) % 3])
-        sk.isLightBulbOn = False
-        prof.append(sk.profiles.item(0))
-    li = comp.features.loftFeatures.createInput(adsk.fusion.FeatureOperations.NewBodyFeatureOperation)
-    for p in prof:
-        li.loftSections.add(p)
-    li.isSolid = True
-    b = comp.features.loftFeatures.add(li).bodies.item(0)
-    side = [e for e in b.edges
-            if abs(e.startVertex.geometry.z - e.endVertex.geometry.z) > 0.01]
-    E.fillet(comp, side, 1.3)
-    return b
-
-
 def build():
-    app = adsk.core.Application.get()
-    des = adsk.fusion.Design.cast(app.activeProduct)
+    des = adsk.fusion.Design.cast(adsk.core.Application.get().activeProduct)
     root = des.rootComponent
     for i in range(root.occurrences.count - 1, -1, -1):
         if root.occurrences.item(i).component.name == TOP_NAME:
             root.occurrences.item(i).deleteMe()
-    JOIN = adsk.fusion.FeatureOperations.JoinFeatureOperation
-    CUT = adsk.fusion.FeatureOperations.CutFeatureOperation
+    src = [o for o in root.occurrences if o.component.name == 'Case v3']
+    assert src, "run enclosure_v3_fusion.py first ('Case v3' not found)"
     I = adsk.core.Matrix3D.create()
     top_occ = root.occurrences.addNewComponent(I)
     tc = top_occ.component
     tc.name = TOP_NAME
-    yw0, yw1 = CAV[3] - 1.5, OUT[3] + 1.5
-    slot, dimple = sd_cut()
 
-    # ---------------- case (lower half) ----------------
-    case = rrect(*OUT, Z_BOT, SPLIT, R_OUT)
-    bop(case, rrect(*CAV, Z_FLOOR, SPLIT + 1, R_IN), 'd')
-    for hx, hy in E.HOLES:                              # M2 bosses, self-tapping pilot
-        bop(case, cyl(hx, hy, Z_FLOOR - 0.1, 0.0, 2.5), 'u')
-        bop(case, cyl(hx, hy, -6.0, 0.1, 0.85), 'd')
-    bcy = (E.BOARD[1] + E.BOARD[3]) / 2
-    by0, by1 = bcy - E.BATT_W / 2, bcy + E.BATT_W / 2   # battery ribs, as in the two-part case
-    for xa, xb, ya, yb in ((112, 160, by1 + 0.3, by1 + 1.5), (112, 135, by0 - 1.5, by0 - 0.3),
-                           (148, 160, by0 - 1.5, by0 - 0.3)):
-        bop(case, box(xa, ya, Z_FLOOR - 0.1, xb, yb, Z_FLOOR + 1.5), 'u')
-    bop(case, tongues(0), 'u')
-    # sill under the slide switch, fills the lid's open notch
-    bop(case, box(E.SLIDE_X0 + 0.15, CAV[3], SPLIT - 0.5, E.SLIDE_X1 - 0.15, OUT[3], E.SLIDE_Z0), 'u')
-    bop(case, usb_stadium(yw0, yw1), 'd')
-    bop(case, slot, 'd')
-    bop(case, dimple, 'd')
-    bop(case, latch_groove(), 'd')
-    co = tc.occurrences.addNewComponent(I)
-    cc = co.component
+    # ---------------- case: the existing body plus hinge and clip grooves ----------------
+    case = tbm.copy(src[0].component.bRepBodies.item(0))
+    for k in knuckles('case') + [catch(-1), catch(1)]:
+        bop(case, k, 'u')
+    for wall in (OUT[1], OUT[3]):
+        bop(case, vbar(wall, K_GROOVE, K_X0 - 0.6, K_X1 + 0.6), 'd')
+    cc = tc.occurrences.addNewComponent(I).component
     cc.name = 'Case PIP'
-    cb = E.add_body(cc, case, 'Case PIP')
-    chamfer(cc, E.outer_loop_edges(E.planar_face(cb, Z_BOT, -1)), EDGE)
-    E.combine(cc, cb, [E.add_body(cc, knuckles('case'), 'case hinge')], JOIN)
+    E.add_body(cc, case, 'Case PIP')
 
-    # ---------------- lid (upper half) ----------------
-    z0 = SPLIT + RIM_GAP
-    lid = rrect(*OUT, z0, Z_TOP, R_OUT)
-    bop(lid, rrect(*CAV, z0 - 1, E.LID_Z, R_IN), 'd')
-    bop(lid, tongues(T_CLR), 'd')
-    bop(lid, usb_stadium(yw0, yw1), 'd')                # straight-sided below centre, so it drops over the shell
-    bop(lid, box(E.USB_XC - E.USB_W / 2, yw0, z0 - 1, E.USB_XC + E.USB_W / 2, yw1, E.USB_ZC), 'd')
-    bop(lid, box(E.SLIDE_X0, yw0, z0 - 1, E.SLIDE_X1, yw1, E.SLIDE_Z0 + 3.3), 'd')
-    slot, dimple = sd_cut()
-    bop(lid, slot, 'd')
-    bop(lid, dimple, 'd')
-    bop(lid, cyl(*E.DISP_C, E.LID_Z - 0.1, Z_TOP + 0.1, E.DISP_R), 'd')
-    bop(lid, cyl(*E.DISP_C, Z_TOP - E.DISP_CHAMF, Z_TOP + 0.01, E.DISP_R, E.DISP_R + E.DISP_CHAMF + 0.01), 'd')
-    ex, ey = E.ENC_C                                    # slot: the 15 mm shaft leans as the lid swings
-    bop(lid, cyl(ex, ey, E.LID_Z - 0.1, Z_TOP + 0.1, E.ENC_HOLE_R), 'd')
-    bop(lid, cyl(ex - ENC_SLOT, ey, E.LID_Z - 0.1, Z_TOP + 0.1, 3.4), 'd')
-    bop(lid, box(ex - ENC_SLOT, ey - 3.4, E.LID_Z - 0.1, ex, ey + 3.4, Z_TOP + 0.1), 'd')
-    for lx, ly in E.LEDS:
-        bop(lid, cyl(lx, ly, E.LID_Z - 0.1, Z_TOP + 0.1, E.LED_HOLE_R), 'd')
-    lo = tc.occurrences.addNewComponent(I)
-    lc = lo.component
-    lc.name = 'Lid PIP'
-    lb = E.add_body(lc, lid, 'Lid PIP')
-    chamfer(lc, E.outer_loop_edges(E.planar_face(lb, Z_TOP, 1)), EDGE)
-    for c, up, nm in ((E.SW_NEXT, 1, 'Next'), (E.SW_PREV, -1, 'Prev')):
-        t = E.prism(lc, E.tri(c, up, off=0.3), E.LID_Z - 0.5, Z_TOP + E.BTN_PROUD, 'hole ' + nm)
-        E.fillet(lc, E.vertical_edges(t), 1.3)
-        o = oblique_tri(lc, c, up, E.LID_Z - 0.5, Z_TOP + E.BTN_PROUD, 'swing ' + nm)
-        E.combine(lc, lb, [t, o], CUT)
-    E.combine(lc, lb, [E.add_body(lc, knuckles('lid'), 'lid hinge')], JOIN)
-    E.combine(lc, lb, [E.add_body(lc, latch_arm(), 'latch')], JOIN)
-
+    # ---------------- cover ----------------
+    xb0, xb1 = OUT[2] + B_GAP, OUT[2] + B_GAP + B_T
+    lc = tc.occurrences.addNewComponent(I).component
+    lc.name = 'Cover PIP'
+    plate = rrect(C_X0, OUT[1], xb1, OUT[3], C_Z0, C_Z1, C_R)
+    bop(plate, ycyl(C_X0 - 1.0, C_Z0 - 2.0, YC - 9, YC + 9, 3.7), 'd')   # thumb scoop under the front edge
+    lb = E.add_body(lc, plate, 'Cover PIP')
+    chamfer(lc, E.outer_loop_edges(E.planar_face(lb, C_Z1, 1)), EDGE)
+    rest = box(xb0, YC - ST_PANEL, B_Z, xb1, YC + ST_PANEL, C_Z0 + 0.5)
+    for k in knuckles('cover'):
+        bop(rest, k, 'u')
+    tools = [E.add_body(lc, rest, 'hinge arms')]
+    tools += [E.add_body(lc, clip(s), 'clip') for s in (-1, 1)]
+    E.combine(lc, lb, tools, adsk.fusion.FeatureOperations.JoinFeatureOperation)
     return top_occ
 
 
 def add_hinge(top_occ):
-    """Revolute joint about the knuckle axis: 0 = closed, 180 = open flat (print pose)."""
+    """Revolute joint about the knuckle axis: 0 = closed, 180 = open flat (print pose).
+    In use the catch stops it at ST_A; the limit stays 180 so the print pose can be exported."""
     tc = top_occ.component
     co, lo = tc.occurrences.item(0), tc.occurrences.item(1)
     face = None
@@ -286,37 +197,79 @@ def add_hinge(top_occ):
     inp = tc.asBuiltJoints.createInput(lo, co, geo)
     inp.setAsRevoluteJointMotion(adsk.fusion.JointDirections.ZAxisJointDirection)
     j = tc.asBuiltJoints.add(inp)
-    j.name = 'Lid hinge'
+    j.name = 'Cover hinge'
     co.isGroundToParent = True
-    lim = j.jointMotion.rotationLimits          # setting limits resets the angle, so pose the lid afterwards
+    lim = j.jointMotion.rotationLimits          # setting limits resets the angle, so pose the cover afterwards
     lim.isMinimumValueEnabled = lim.isMaximumValueEnabled = True
     lim.minimumValue, lim.maximumValue = 0.0, math.pi
     return j
 
 
 def export_print(des, top_occ, path):
-    """Open the lid flat and export both halves as one STL (leaves the lid open)."""
-    motion = top_occ.component.asBuiltJoints.itemByName('Lid hinge').jointMotion
+    """Open the cover flat and export case + cover as one STL (leaves the cover open)."""
+    motion = top_occ.component.asBuiltJoints.itemByName('Cover hinge').jointMotion
     motion.rotationValue = math.pi
     adsk.doEvents()
-    # the occurrence's own bounding box is cached, so check the lid body
+    # the occurrence's own bounding box is cached, so check the cover body
     q = top_occ.childOccurrences.item(1).bRepBodies.item(0).boundingBox
-    assert q.maxPoint.x * 10 > OUT[2] + 70, 'lid did not open'
+    assert q.maxPoint.x * 10 > OUT[2] + 50 and abs(q.minPoint.z * 10 - Z_BOT) < 0.01, 'cover is not flat on the bed'
     opt = des.exportManager.createSTLExportOptions(top_occ, path)
     opt.meshRefinement = adsk.fusion.MeshRefinementSettings.MeshRefinementHigh
     opt.sendToPrintUtility = False
     assert des.exportManager.execute(opt), 'STL export failed'
 
 
+def write_stl(path, bodies):
+    """Write transient or design bodies to one binary STL."""
+    tris = []
+    for b in bodies:
+        calc = b.meshManager.createMeshCalculator()
+        calc.setQuality(adsk.fusion.TriangleMeshQualityOptions.HighQualityTriangleMesh)
+        m = calc.calculate()
+        co, ix = m.nodeCoordinatesAsFloat, m.nodeIndices
+        tris += [[co[3 * k + j] * 10 for k in ix[i:i + 3] for j in range(3)] for i in range(0, len(ix), 3)]
+    with open(path, 'wb') as f:
+        f.write(b'mm'.ljust(80) + struct.pack('<I', len(tris)))
+        for t in tris:
+            f.write(struct.pack('<12fH', 0, 0, 0, *t, 0))
+
+
+def turned(body, deg, x, z):
+    """Copy of body rotated about the y-parallel line through (x, z)."""
+    c = tbm.copy(body)
+    m = adsk.core.Matrix3D.create()
+    m.setToRotation(math.radians(deg), adsk.core.Vector3D.create(0, 1, 0), P(x, 0, z))
+    tbm.transform(c, m)
+    return c
+
+
+def export_parts(des, top_occ):
+    comps = {o.component.name: o.component.bRepBodies.item(0) for o in des.rootComponent.occurrences
+             if o.component.bRepBodies.count}
+    for name, fn, flip in (('Case v3', 'Enclosure_v3', 0), ('Lid v3', 'EnclosureLid_v3', 180),
+                           ('Button Next', 'button_next_v3', 0), ('Button Prev', 'button_prev_v3', 0),
+                           ('Knob', 'knob_v3', 180)):
+        write_stl(os.path.join(HERE, fn + '.stl'), [turned(comps[name], flip, AX, AZ)])
+    # hinge test piece: the print pose cut down to 16 mm either side of the axis
+    case, cover = [top_occ.component.occurrences.item(i).component.bRepBodies.item(0) for i in (0, 1)]
+    piece = [bop(turned(b, a, AX, AZ), box(AX - 16, OUT[1] - 5, -50, AX + 16, OUT[3] + 5, 50), 'i')
+             for b, a in ((case, 0), (cover, 180))]
+    write_stl(os.path.join(HERE, 'hinge_test_v3.stl'), piece)
+
+
 def run(_context: str):
+    des = adsk.fusion.Design.cast(adsk.core.Application.get().activeProduct)
     occ = build()
     add_hinge(occ)
-    des = adsk.fusion.Design.cast(adsk.core.Application.get().activeProduct)
-    export_print(des, occ, os.path.join(HERE, 'Enclosure_v3_print_in_place.stl'))
-    occ.component.asBuiltJoints.itemByName('Lid hinge').jointMotion.rotationValue = 0.0
+    export_print(des, occ, os.path.join(HERE, STL))
+    export_parts(des, occ)
+    occ.component.asBuiltJoints.itemByName('Cover hinge').jointMotion.rotationValue = 0.0
     for o in occ.childOccurrences:
         for b in o.bRepBodies:
             q = b.boundingBox
             print(b.name, b.isSolid, 'lumps', b.lumps.count, 'vol mm3 %.0f' % (b.volume * 1000),
                   [round(v * 10, 2) for v in (q.minPoint.x, q.minPoint.y, q.minPoint.z,
                                               q.maxPoint.x, q.maxPoint.y, q.maxPoint.z)])
+    # the hinged copy replaces 'Case v3'; the deck ('Lid v3') stays
+    for o in des.rootComponent.occurrences:
+        o.isLightBulbOn = o.component.name != 'Case v3'

@@ -11,7 +11,7 @@ Knob, plus reference bodies for the generic EC11 encoder and the battery.
 import adsk.core, adsk.fusion, math
 
 # ---- parameters (mm) -------------------------------------------------------
-BATT_L, BATT_W, BATT_T = 60.0, 35.0, 6.0   # LiPo under the board (thickness assumed: 603560)
+BATT_L, BATT_W, BATT_T = 60.0, 35.0, 8.5   # LiPo under the board; was 7.0 until 2026-12-19 (battery too tall)
 BATT_GAP = 2.5          # board bottom -> battery top, clears THT pin tails (~1.9 mm)
 WALL, FLOOR, CLR = 2.0, 2.0, 0.4
 BOARD = (100.0, -120.5, 172.0, -80.0)       # x0, y0, x1, y1
@@ -23,6 +23,10 @@ ENC_C, ENC_HOLE_R = (107.3, -100.45), 3.7   # M7 bushing passes through the lid
 SW_NEXT, SW_PREV = (110.2, -86.91), (110.2, -113.49)
 ACT_TOP = BOARD_T + 12.0                    # 6x6 tact, H12 actuator top (board 3D model shows H13)
 HOLES = [(103, -83), (169, -83), (169, -117.5), (103, -117.5)]
+# M2x16 screws go in from the bottom: case boss -> board hole (2.2 dia) -> lid standoff
+BOSS_R, SCREW_R = 2.9, 1.2                  # case boss, clearance hole
+HEAD_R, HEAD_H, HEAD_CONE = 2.1, 2.6, 0.9   # recessed head: straight part, then a 45 degree seat (no supports)
+POST_R, PILOT_R, POST_GAP, PILOT_TOP = 2.4, 0.85, 0.1, 10.1   # lid standoff, self-tapping pilot, gap to the board
 # USB-C wall (+y): thinner, less clearance, so the receptacle (front 0.47 mm past the board edge)
 # ends up as close to the outer face as a drop-in case allows
 WALL_USB, CLR_USB = 1.0, 0.2
@@ -34,11 +38,15 @@ SD_X0, SD_X1, SD_Z0, SD_Z1 = 124.0, 136.1, BOARD_T, 3.45
 # finger depression around the slot (capsule cut into the outer face, not through the wall)
 SD_DIMPLE_R, SD_DIMPLE_DEPTH, SD_DIMPLE_LEN = 6.0, 1.3, 12.0
 LEDS = [(117.2, -111.2), (117.2, -112.9)]   # D2 / D3 charge LEDs
-LED_HOLE_R = 0.6
+LED_WIN_R, LED_SKIN = 1.0, 0.4               # closed window over both LEDs: pocket from inside, skin left
 # generic EC11 (AliExpress "half handle"): body 6.5, M7 bushing 7, D shaft L15 above body, flat 4.5
 EC_BODY_H, EC_BUSH_H, EC_SHAFT_L, EC_FLAT = 6.5, 7.0, 15.0, 4.5
 BTN_W, BTN_H, BTN_PROUD = 9.0, 8.0, 2.0
+# cap socket roof above ACT_TOP: the cap rests this much lower than modelled, so flange-to-lid free play is
+# this + 0.05. Was 0.1 (button_*_v3.stl): the lid held the switches pressed. 0.7 = button_*_v3_low.stl, 1.1 = _xlow
+BTN_SOCK_GAP = 0.7
 KNOB_R, KNOB_GAP = 6.5, 0.8
+KNOB_FIT = 0.125    # bore clearance per side on the 6 mm D shaft; 0.1 was slightly too tight (2026-12-19)
 
 NAMES = ['Case v3', 'Lid v3', 'Button Next', 'Button Prev', 'Knob', 'EC11 encoder (ref)', 'Battery (ref)']
 
@@ -214,9 +222,11 @@ def run(_context: str):
     # ---------------- case ----------------
     case = rrect(*out, z_bot, LID_Z, r_out)
     bop(case, rrect(*cav, z_floor, LID_Z + 1, r_in), 'd')
-    for hx, hy in HOLES:                                    # M2 bosses, self-tapping pilot
-        bop(case, cyl(hx, hy, z_floor - 0.1, 0.0, 2.5), 'u')
-        bop(case, cyl(hx, hy, -6.0, 0.1, 0.85), 'd')
+    for hx, hy in HOLES:                                    # bosses with through holes and recessed heads
+        bop(case, cyl(hx, hy, z_floor - 0.1, 0.0, BOSS_R), 'u')
+        bop(case, cyl(hx, hy, z_bot - 1, 0.1, SCREW_R), 'd')
+        bop(case, cyl(hx, hy, z_bot - 1, z_bot + HEAD_H, HEAD_R), 'd')
+        bop(case, cyl(hx, hy, z_bot + HEAD_H, z_bot + HEAD_H + HEAD_CONE, HEAD_R, HEAD_R - HEAD_CONE), 'd')
     by0, by1 = bcy - BATT_W / 2, bcy + BATT_W / 2            # battery side ribs, gap for leads
     bop(case, box(112, by1 + 0.3, z_floor - 0.1, 160, by1 + 1.5, z_floor + 1.5), 'u')
     bop(case, box(112, by0 - 1.5, z_floor - 0.1, 135, by0 - 0.3, z_floor + 1.5), 'u')
@@ -267,8 +277,13 @@ def run(_context: str):
     bop(lid, cyl(*DISP_C, LID_Z - 0.1, top + 0.1, DISP_R), 'd')
     bop(lid, cyl(*DISP_C, top - DISP_CHAMF, top + 0.01, DISP_R, DISP_R + DISP_CHAMF + 0.01), 'd')
     bop(lid, cyl(*ENC_C, LID_Z - 0.1, top + 0.1, ENC_HOLE_R), 'd')
-    for lx, ly in LEDS:
-        bop(lid, cyl(lx, ly, LID_Z - 0.1, top + 0.1, LED_HOLE_R), 'd')
+    (lx, ly0), (_, ly1) = LEDS
+    for ly in (ly0, ly1):
+        bop(lid, cyl(lx, ly, LID_Z - 0.1, top - LED_SKIN, LED_WIN_R), 'd')
+    bop(lid, box(lx - LED_WIN_R, min(ly0, ly1), LID_Z - 0.1, lx + LED_WIN_R, max(ly0, ly1), top - LED_SKIN), 'd')
+    for hx, hy in HOLES:                                    # standoffs the screws bite into
+        bop(lid, cyl(hx, hy, BOARD_T + POST_GAP, LID_Z + 0.01, POST_R), 'u')
+        bop(lid, cyl(hx, hy, BOARD_T, PILOT_TOP, PILOT_R), 'd')
     lc = new_comp(root, 'Lid v3')
     lb = add_body(lc, lid, 'Lid')
     fillet(lc, outer_loop_edges(planar_face(lb, top, 1)), 0.8)
@@ -284,10 +299,10 @@ def run(_context: str):
         fillet(bc, vertical_edges(cap), 1.0)
         fillet(bc, outer_loop_edges(planar_face(cap, top + BTN_PROUD, 1)), 0.6)
         fl = cyl(*c, LID_Z - 1.2, LID_Z - 0.05, 4.0)
-        bop(fl, cyl(*c, LID_Z - 1.3, ACT_TOP + 0.1, 1.95), 'd')
+        bop(fl, cyl(*c, LID_Z - 1.3, ACT_TOP + BTN_SOCK_GAP, 1.95), 'd')
         fb = add_body(bc, fl, 'flange')
         combine(bc, cap, [fb], JOIN)
-        sock = add_body(bc, cyl(*c, LID_Z - 1.3, ACT_TOP + 0.1, 1.95), 'socket')
+        sock = add_body(bc, cyl(*c, LID_Z - 1.3, ACT_TOP + BTN_SOCK_GAP, 1.95), 'socket')
         combine(bc, cap, [sock], CUT)
 
     # ---------------- encoder reference + knob ----------------
@@ -308,10 +323,10 @@ def run(_context: str):
         a = 2 * math.pi * i / 24
         bop(knob, cyl(ex + (KNOB_R + 0.25) * math.cos(a), ey + (KNOB_R + 0.25) * math.sin(a),
                       kz0 - 0.1, kz1 - 1.5, 0.7), 'd')
-    bore = cyl(ex, ey, kz0 - 0.1, z_tip + 0.2, 3.1)
-    dcut = box(ex - 3 + EC_FLAT + 0.1, ey - 4, z_tip - 6.8, ex + 4, ey + 4, z_tip + 0.3)
+    bore = cyl(ex, ey, kz0 - 0.1, z_tip + 0.2, 3.0 + KNOB_FIT)
+    dcut = box(ex - 3 + EC_FLAT + KNOB_FIT, ey - 4, z_tip - 6.8, ex + 4, ey + 4, z_tip + 0.3)
     bop(bore, dcut, 'd')
-    bop(bore, cyl(ex, ey, kz0 - 0.1, z_tip - 6.8 + 0.01, 3.1), 'u')
+    bop(bore, cyl(ex, ey, kz0 - 0.1, z_tip - 6.8 + 0.01, 3.0 + KNOB_FIT), 'u')
     bop(knob, bore, 'd')
     # counterbore so the knob clears the M7 bushing (1.4 mm above the lid) plus the push travel
     bop(knob, cyl(ex, ey, kz0 - 0.1, z_bush + KNOB_GAP, 4.3), 'd')

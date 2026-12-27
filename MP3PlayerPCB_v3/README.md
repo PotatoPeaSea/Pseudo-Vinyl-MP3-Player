@@ -12,7 +12,7 @@ v3 replaces the dev-board carrier with a bare **ESP32-WROVER-E-N4R8** module (4 
 
 ## Status
 
-Designed and checked in KiCad 10.0.3. First boards arrived from JLCPCB 2026-12-15. **Not yet tested on hardware.**
+Designed and checked in KiCad 10.0.3. First boards arrived from JLCPCB 2026-12-15. Built and working: it runs the `pcbv3` firmware and plays music over Bluetooth.
 
 - ERC: 0 violations.
 - DRC: 0 violations, 0 unconnected, 0 schematic-parity issues. The three silkscreen checks (`silk_overlap`, `silk_over_copper`, `silk_edge_clearance`) are switched off in the project, because reference text sits close to the hand-solder pads on a board this dense.

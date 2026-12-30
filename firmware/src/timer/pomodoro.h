@@ -45,6 +45,16 @@ public:
     void skip(uint32_t now);
     void end();
 
+    /// Across a restart. A clock that was running comes back paused.
+    struct Saved {
+        Phase phase;
+        bool active, waiting;
+        uint8_t done;
+        uint32_t rem, total;
+    };
+    Saved save() const { return {ph, isActive, isWaiting, done, rem, total}; }
+    void restore(const Saved &s);
+
     /// Call often. Returns at most one event per call.
     Event tick(uint32_t now);
 

@@ -86,7 +86,7 @@ The music **keeps playing in breaks**. In *Settings → Timer* you can change th
 The chime needs a connected speaker. Without one the screen says "no speaker".
 
 ### Settings
-**Timer** (see above) and **About**. Push a timer setting to change it, turn, then push to save or hold to cancel.
+**Timer** (see above), **Battery** (charge left and the cell voltage, or "charging") and **About**. Push a timer setting to change it, turn, then push to save or hold to cancel.
 
 ### Bluetooth
 Your speaker and the devices found nearby. See the next section.
@@ -121,6 +121,9 @@ Your speaker and the devices found nearby. See the next section.
 
 - Charge via the **USB-C** port (about 0.6 A on PCB v3). Charging works while powered off.
 - The **slide switch** turns the player off. On PCB v3 the battery stays connected to the charger, so it still charges.
+- **Idle saving:** with no music and no running timer, the screen goes off after 30 seconds (its backlight stays lit). Any control brings it back; that first press or turn does nothing else.
+- After 5 minutes the player goes into deep sleep (PCB v3). **Push the knob** to wake it. It starts up again and returns to the same song and timer, paused.
+- The battery level shows in the middle of the ring when you hold the knob. When it is low (15% or less) a red battery appears at the top of the record. While USB is plugged in it says "charging" instead of a percentage.
 - Battery life target is ≥4 hours of Bluetooth playback (depends on the cell fitted).
 
 ---

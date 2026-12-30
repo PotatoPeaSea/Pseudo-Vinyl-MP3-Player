@@ -1,5 +1,6 @@
 #pragma once
 #include <Arduino.h>
+#include "../ui/ring_nav.h"
 
 /**
  * UI Manager — connects the Ring UI to the player
@@ -27,6 +28,12 @@ namespace UI {
 
     /// One UI tick: inputs, timer, then whatever changed on screen
     void update();
+
+    /// For power/power_manager.cpp. restoreTimer() comes after ready().
+    typedef RingNav::Saved TimerState;
+    bool timerRunning();
+    TimerState saveTimer();
+    void restoreTimer(const TimerState &t);
 
     /// Test commands from the serial console, run on the next update().
     /// False if the previous one has not been taken yet.

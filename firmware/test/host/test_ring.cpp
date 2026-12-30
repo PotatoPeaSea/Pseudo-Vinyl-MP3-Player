@@ -6,6 +6,8 @@
 #include "audio/chime.h"
 #include "display/ui_manager.h"
 #include "settings/app_settings.h"
+#include "power/battery_gauge.h"
+#include "power/idle_policy.h"
 #include "storage/library.h"
 #include "timer/pomodoro.h"
 #include "ui/fonts/fonts.h"
@@ -366,9 +368,31 @@ static void playerTests(const char *art) {
     HOLD; TURN; TURN; TURN; PUSH;
     shot("settings");
     TURN;
+    shot("x-battery-none");
+    Host::hasBattery = true;
+    Host::run(50);
+    shot("settings-battery");
+    Host::charging = true;
+    Host::run(50);
+    shot("x-battery-charging");
+    PUSH;                                       // nothing to open
+    TURN;
     shot("x-about");
     PUSH;
-    BACK;
+    BACK; BACK;
+    HOLD;
+    shot("x-ring-charging");
+    Host::charging = false;
+    Host::run(50);
+    shot("ring-battery");
+    HOLD;
+    shot("x-home-battery-ok");
+    Host::batteryPercent = 12;
+    Host::run(50);
+    shot("home-battery-low");
+    HOLD;
+    shot("x-ring-battery-low");
+    TURN; TURN; TURN; PUSH;
     PUSH;
     shot("settings-timer");
     PUSH; TURN; TURN;
@@ -605,11 +629,158 @@ static void playerTests(const char *art) {
     Serial.verbose = false;
 }
 
+// ── Power saving ────────────────────────────────────────────
+
+static void idleTests() {
+    typedef IdlePolicy::Stage St;
+    const uint32_t S = 1000;
+    for (uint32_t t0 : {0u, 5000u, 0u - 60 * S}) {      // the last one wraps
+        IdlePolicy p(30 * S, 300 * S);
+        uint32_t act = t0;
+        CHECK(p.update(t0, act, false) == St::Awake);
+        CHECK(p.update(t0 + 30 * S - 1, act, false) == St::Awake);
+        CHECK(p.update(t0 + 30 * S, act, false) == St::Blank);
+        act = t0 + 40 * S;                              // a control wakes it
+        CHECK(p.update(act, act, false) == St::Awake);
+        CHECK(p.update(act + 30 * S, act, false) == St::Blank);
+        // Busy for an hour, then idle: counted from the end of the hour
+        uint32_t t = act + 31 * S;
+        for (int i = 0; i < 3600; i++, t += S) CHECK(p.update(t, act, true) == St::Awake);
+        CHECK(p.update(t + 28 * S, act, false) == St::Awake);
+        CHECK(p.update(t + 29 * S, act, false) == St::Blank);
+        CHECK(p.update(t + 298 * S, act, false) == St::Blank);
+        CHECK(p.update(t + 299 * S, act, false) == St::Off);
+        // A control used just after `now` was read
+        CHECK(p.update(t, t + 5, false) == St::Awake);
+    }
+    IdlePolicy never(30 * S, 0);
+    CHECK(never.update(100000 * S, 0, false) == St::Blank);
+
+    IdlePolicy f(30 * S, 300 * S);
+    f.update(900, 900, false);
+    f.force(St::Blank, 1000, 950);
+    CHECK(f.update(1016, 950, false) == St::Blank);
+    CHECK(f.update(1100, 1090, false) == St::Awake);
+    f.force(St::Off, 1200, 1150);
+    CHECK(f.update(1200, 1150, false) == St::Off);
+}
+
+// Minutes of a steady voltage with the ADC's noise on it
+static void feed(BatteryGauge &g, int mv, int minutes) {
+    for (int i = 0; i < minutes * 30; i++) g.add(mv + rand() % 13 - 6);
+}
+
+static void batteryTests() {
+    CHECK_EQ(BatteryGauge::percentAt(4300), 100);
+    CHECK_EQ(BatteryGauge::percentAt(4200), 100);
+    CHECK_EQ(BatteryGauge::percentAt(3840), 50);
+    CHECK_EQ(BatteryGauge::percentAt(3200), 0);
+    for (int mv = 3200; mv < 4250; mv++) CHECK(BatteryGauge::percentAt(mv) <= BatteryGauge::percentAt(mv + 1));
+
+    // A whole discharge: never rises, never looks like charging, ends near 0
+    srand(3);
+    BatteryGauge g;
+    CHECK(!g.valid() && g.percent() == -1);
+    int last = 100;
+    for (int i = 0; i < 9000; i++) {
+        // Load changes every few minutes: 15 mV less sag while idle
+        g.add(4170 - i / 10 + ((i / 150) % 2 ? 15 : 0) + rand() % 13 - 6);
+        CHECK(!g.charging() && g.percent() <= last && g.percent() >= 0);
+        last = g.percent();
+        if (i == 0) CHECK(last >= 90);
+    }
+    CHECK(last <= 1);
+
+    // USB in and out at half charge
+    BatteryGauge h;
+    feed(h, 3815, 5);
+    const int before = h.percent();
+    CHECK(before >= 40 && before <= 52);
+    feed(h, 3940, 1);
+    CHECK(h.charging() && h.percent() == -1);
+    for (int mv = 3940; mv < 4200; mv += 2) { feed(h, mv, 1); CHECK(h.charging()); }
+    feed(h, 4200, 60);
+    feed(h, 4175, 120);                         // charger done, the cell settles
+    CHECK(h.charging());
+    feed(h, 4140, 1);                           // out
+    CHECK(!h.charging() && h.percent() >= 90);
+
+    // Switched on while already charging: shows once it has risen enough
+    BatteryGauge k;
+    for (int mv = 3900; mv < 3960; mv++) feed(k, mv, 1);
+    CHECK(k.charging());
+    // Above what a cell can have: on USB from the first reading
+    BatteryGauge u;
+    u.add(4600);
+    CHECK(u.charging());
+}
+
+static void resumeTests() {
+    // Timer: a paused one, a running one and one waiting after its break
+    Pomodoro a;
+    a.start(0);
+    a.tick(26 * MIN);                   // 1 min into the first break
+    const Pomodoro::Saved s = a.save();
+    Pomodoro b;
+    b.setConfig(Pomodoro::Config());
+    b.restore(s);
+    CHECK(b.active() && !b.running() && !b.waiting());
+    CHECK(b.phase() == Pomodoro::Phase::ShortBreak && b.sessionsDone() == 1);
+    CHECK(b.tick(500 * MIN) == Pomodoro::Event::None);
+    CHECK_EQ(b.remainingMs(), 4 * MIN);
+    b.togglePause(500 * MIN);
+    CHECK(b.tick(501 * MIN) == Pomodoro::Event::None);
+    CHECK_EQ(b.remainingMs(), 3 * MIN);
+    CHECK(b.tick(505 * MIN) == Pomodoro::Event::BreakDone);
+    Pomodoro c;
+    c.restore(b.save());
+    CHECK(c.waiting() && c.active());
+    CHECK_EQ(c.remainingMs(), 25 * MIN);
+    Pomodoro d;
+    d.restore(Pomodoro().save());
+    CHECK(!d.active());
+
+    // Song: carries on at the same place, paused until asked to play
+    Host::linked = Host::streaming = true;
+    fakeSignal.rate = 48000;
+    AudioMgr::setPlayMode(PlayMode::NORMAL);
+    AudioMgr::playFrom(&Library::songs(1), 3);
+    Host::run(40000);
+    AudioMgr::pause();
+    Host::run(100);
+    AudioMgr::Position p;
+    CHECK(AudioMgr::getPosition(p));
+    const uint32_t at = AudioMgr::positionSec();
+    const SongInfo *song = AudioMgr::currentSong();
+    CHECK(at >= 38 && at <= 41);
+    AudioMgr::stop();
+    Host::run(100);
+    CHECK(!AudioMgr::isFileOpen() && !AudioMgr::getPosition(p));
+    AudioMgr::restore(&Library::songs(1), 3, p);
+    Host::run(100);
+    CHECK(AudioMgr::currentSong() == song && !AudioMgr::isPlaying() && !AudioMgr::isSounding());
+    CHECK_EQ(AudioMgr::positionSec(), at);
+    AudioMgr::resume();
+    Host::run(10000);
+    CHECK(AudioMgr::isSounding());
+    CHECK(AudioMgr::positionSec() >= at + 9 && AudioMgr::positionSec() <= at + 11);
+    const uint32_t dur = AudioMgr::durationSec();
+    printf("  resumed at %u s, duration estimate %u s\n", (unsigned)at, (unsigned)dur);
+    Host::streaming = false;            // playing, but nobody hears it
+    Host::run(100);
+    CHECK(AudioMgr::isPlaying() && !AudioMgr::isSounding());
+    Host::streaming = true;
+    fakeSignal.rate = 44100;
+}
+
 int main(int argc, char **argv) {
     shots = argc > 1 ? argv[1] : ".";
     timerTests();
     chimeTests();
     playerTests(argc > 2 && argv[2][0] ? argv[2] : nullptr);
+    idleTests();
+    batteryTests();
+    resumeTests();
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

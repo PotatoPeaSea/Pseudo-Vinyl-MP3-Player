@@ -22,6 +22,9 @@ struct PlayerView {
     int volume = 0;             // percent
     int playMode = 0;           // 0 normal, 1 shuffle, 2 repeat all, 3 repeat one
     const char *speaker = "";   // the chosen speaker, "" = none yet
+    bool hasBattery = false;    // measured on this board
+    bool charging = false;
+    int battery = -1;           // percent, -1 while charging
     const uint16_t *texture = nullptr;
     uint16_t textureVersion = 0;
     int angle10 = 0;
@@ -54,6 +57,8 @@ private:
     void list(const RingNav &nav, RowSource &rows);
     void timer(const RingNav &nav, const PlayerView &pv, uint32_t now);
     void alert(const RingNav &nav, uint32_t now);
+    void battery(const PlayerView &pv, float x, float y);
+    void lowBattery(const PlayerView &pv);
     void timerPill(const RingNav &nav, float y, uint32_t now);
     void pips(const RingNav &nav, float y, float r, float gap, bool small);
     void title(const PlayerView &pv, uint32_t now);

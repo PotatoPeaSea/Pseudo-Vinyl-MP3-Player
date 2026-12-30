@@ -16,6 +16,15 @@ namespace Display {
     /// next Display::update(). Safe to call from any task.
     void requestFrameStats();
 
+    /// Panel off and into its sleep mode; don't call update() until wake().
+    /// The backlight stays lit on both boards (no control pin).
+    void sleep();
+    void wake();        // takes 120 ms
+
+    /// Before deep sleep: sleep(), then park the display's pins low. Only
+    /// init() brings it back.
+    void powerDown();
+
     /// Set backlight brightness (0-255)
     void setBacklight(uint8_t brightness);
 }

@@ -4,6 +4,7 @@
 #include "../audio/chime.h"
 #include "../bluetooth/bt_manager.h"
 #include "../input/input_manager.h"
+#include "../power/battery.h"
 #include "../settings/app_settings.h"
 #include "../storage/library.h"
 #include "../ui/gfx.h"
@@ -134,6 +135,12 @@ public:
             put(r.title, sizeof(r.title), name.c_str());
             put(r.sub, sizeof(r.sub), r.current ? "Connected" : name == btConnecting ? "Connecting\xE2\x80\xA6"
                                     : name == btTarget ? "Saved" : "Found nearby");
+        } else if (s == UiScreen::Settings && (SettingsRow)i == SettingsRow::Battery) {
+            put(r.title, sizeof(r.title), "Battery");
+            const int mv = Battery::millivolts() + 5;
+            if (!Battery::available()) put(r.sub, sizeof(r.sub), "not measured on this board");
+            else if (Battery::charging()) snprintf(r.sub, sizeof(r.sub), "charging \xC2\xB7 %d.%02d V", mv / 1000, mv % 1000 / 10);
+            else snprintf(r.sub, sizeof(r.sub), "%d%% \xC2\xB7 %d.%02d V", Battery::percent(), mv / 1000, mv % 1000 / 10);
         } else if (s == UiScreen::Settings) {
             put(r.title, sizeof(r.title), "About");
             snprintf(r.sub, sizeof(r.sub), "v2.0 \xC2\xB7 %d songs", songCount(0));
@@ -271,6 +278,10 @@ static void runConsole(uint32_t now) {
         host.cyclePlayMode();
     } else if (!strcmp(conWord, "tone")) {
         AudioMgr::toggleToneTest();
+    } else if (!strcmp(conWord, "batt")) {
+        if (conArg[0] && !Battery::calibrate(atoi(conArg)))
+            Serial.println("[Batt] Not changed: give the cell voltage in mV, within 10% of the reading");
+        Battery::print();
     } else if (!strcmp(conWord, "state")) {
         printState();
     }
@@ -349,6 +360,9 @@ void UI::update() {
     pv.volume = (AudioMgr::getVolume() * 100 + MAX_VOLUME / 2) / MAX_VOLUME;
     pv.playMode = (int)AudioMgr::getPlayMode();
     pv.speaker = btTarget.c_str();
+    pv.hasBattery = Battery::available();
+    pv.charging = Battery::charging();
+    pv.battery = Battery::percent();
 
     // Turn the record only while audio is really going out and it is the thing
     // on screen; behind the ring it stands still and dark, which costs nothing
@@ -358,4 +372,16 @@ void UI::update() {
     }
     view.draw(nav, pv, host, now);
     Settings::service(now);
+}
+
+bool UI::timerRunning() {
+    return nav.timer().running();
+}
+
+UI::TimerState UI::saveTimer() {
+    return nav.save();
+}
+
+void UI::restoreTimer(const TimerState &t) {
+    nav.restore(t);
 }

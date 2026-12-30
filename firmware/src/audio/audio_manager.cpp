@@ -238,6 +238,15 @@ static void applyOutputRouting() {
     Serial.println("[Audio] Output: Bluetooth A2DP");
 }
 
+// Decoder format (sample rate etc.) to everything after it. A2DP is fixed at
+// 44.1kHz stereo; btOut converts anything else.
+static void applyFormat(const audio_tools::AudioInfo &info) {
+    lastInfo = info;
+    volumeOut.setAudioInfo(info);
+    btOut.setFormat(info.sample_rate, info.channels);
+    Serial.printf("[Audio] Format: %d Hz, %d ch\n", (int)info.sample_rate, (int)info.channels);
+}
+
 static void closePipeline() {
     playing = false;
     fileOpen = false;
@@ -464,15 +473,8 @@ void AudioMgr::loop() {
     }
     heldSince = 0;
 
-    // Propagate decoder format changes (sample rate etc.) downstream.
-    // A2DP is fixed at 44.1kHz stereo; btOut converts anything else.
     audio_tools::AudioInfo info = helix.audioInfo();
-    if (info.sample_rate != 0 && info != lastInfo) {
-        lastInfo = info;
-        volumeOut.setAudioInfo(info);
-        btOut.setFormat(info.sample_rate, info.channels);
-        Serial.printf("[Audio] Format: %d Hz, %d ch\n", info.sample_rate, info.channels);
-    }
+    if (info.sample_rate != 0 && info != lastInfo) applyFormat(info);
 
     size_t copied = copier.copy();
     filePos = curFile.position();
@@ -603,6 +605,35 @@ PlayMode AudioMgr::getPlayMode() {
 void AudioMgr::cyclePlayMode() {
     int m = ((int)playMode + 1) % 4;
     setPlayMode((PlayMode)m);
+}
+
+bool AudioMgr::getPosition(Position &p) {
+    if (!fileOpen) return false;
+    p.fileByte = filePos;
+    p.pcmBytes = meter.bytes;
+    p.rate = lastInfo.sample_rate;
+    p.channels = lastInfo.channels;
+    return true;
+}
+
+void AudioMgr::restore(const SongList *songs, int index, const Position &p) {
+    setPlaylist(songs);
+    doPlay(index);
+    if (!fileOpen) return;
+    playing = false;
+    // Lands inside an MP3 frame; the decoder looks for the next one
+    if (p.fileByte >= curFileSize || !curFile.seek(p.fileByte)) return;
+    filePos = p.fileByte;
+    meter.bytes = p.pcmBytes;
+    if (p.rate > 0 && p.channels > 0) applyFormat(audio_tools::AudioInfo(p.rate, p.channels, 16));
+}
+
+bool AudioMgr::isSounding() {
+    return (playing || toneTest || chimeMix.engaged()) && BtMgr::isStreaming();
+}
+
+bool AudioMgr::isFileOpen() {
+    return fileOpen;
 }
 
 bool AudioMgr::isPlaying() {

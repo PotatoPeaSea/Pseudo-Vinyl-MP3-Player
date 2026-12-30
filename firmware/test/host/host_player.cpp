@@ -5,6 +5,7 @@
 #include "bluetooth/bt_manager.h"
 #include "config.h"
 #include "display/ui_manager.h"
+#include "power/battery.h"
 #include "settings/app_settings.h"
 #include "storage/library.h"
 
@@ -28,6 +29,15 @@ int setTargetCalls = 0;
 std::vector<int16_t> pcm;
 }
 static double audioBudget = 0;      // frames the speaker can still take
+
+bool Host::hasBattery = false, Host::charging = false;
+int Host::batteryPercent = 78, Host::batteryMv = 3985;
+bool Battery::available() { return Host::hasBattery; }
+bool Battery::charging() { return Host::charging; }
+int Battery::percent() { return Host::charging ? -1 : Host::batteryPercent; }
+int Battery::millivolts() { return Host::batteryMv; }
+bool Battery::calibrate(int) { return false; }
+void Battery::print() {}
 
 void BtMgr::init() {}
 void BtMgr::start() {}

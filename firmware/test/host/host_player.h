@@ -25,6 +25,10 @@ namespace Host {
     extern bool scanChanged;
     extern int setTargetCalls;
 
+    // Battery
+    extern bool hasBattery, charging;
+    extern int batteryPercent, batteryMv;
+
     // Everything written to the speaker since cleared, 44.1 kHz stereo
     extern std::vector<int16_t> pcm;
 

@@ -67,6 +67,12 @@ bool Storage::init() {
     return true;
 }
 
+void Storage::end() {
+    if (!mounted) return;
+    mounted = false;
+    SD_CARD.end();
+}
+
 fs::FS &Storage::fs() {
     return SD_CARD;
 }

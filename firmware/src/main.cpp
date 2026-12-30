@@ -42,6 +42,8 @@
 #include "bluetooth/bt_manager.h"
 #include "debug/debug_console.h"
 #include "debug/heap_report.h"
+#include "power/battery.h"
+#include "power/power_manager.h"
 
 // ── Task Handles ────────────────────────────────────────────
 static TaskHandle_t audioTaskHandle = nullptr;
@@ -56,7 +58,9 @@ void audioTask(void *param) {
 
     for (;;) {
         AudioMgr::loop();
-        vTaskDelay(pdMS_TO_TICKS(1));   // Yield briefly
+        // Yield briefly; with the screen off there is nothing to decode
+        const bool rest = Power::isBlank() && !AudioMgr::isSounding();
+        vTaskDelay(pdMS_TO_TICKS(rest ? BLANK_AUDIO_MS : 1));
     }
 }
 
@@ -100,6 +104,12 @@ void uiTask(void *param) {
             BtMgr::maintain();
         }
 
+        Battery::update(now);   // also with the screen off
+        if (!Power::update()) {
+            vTaskDelay(pdMS_TO_TICKS(BLANK_POLL_MS));
+            continue;
+        }
+
         UI::update();       // inputs, timer, what changed on screen
         Display::update();  // LVGL draws it
 
@@ -127,6 +137,8 @@ void inputTask(void *param) {
 // ═══════════════════════════════════════════════════════════
 
 void setup() {
+    Power::begin();
+
 #ifdef PIN_FLASH_LED
     // The ESP32-CAM's white flash LED hangs off GPIO 4 through a transistor;
     // left floating it can glow. Hold it off.
@@ -137,12 +149,13 @@ void setup() {
     // With touch, serial works until Input::init() (step 5) gives GPIO 1/3 to
     // the I2C bus — so every boot log below still prints in the normal build.
     Serial.begin(115200);
-    delay(500);
+    if (!Power::wokeUp()) delay(500);   // time for a monitor to attach; not on a wake-up
     Serial.println("\n═══════════════════════════════════");
     Serial.println("  Pseudo Vinyl MP3 Player v2.0");
     Serial.println("  " BOARD_NAME);
     Serial.println("═══════════════════════════════════\n");
 
+    if (Power::wokeUp()) Serial.println("[Power] Woke from deep sleep");
     HeapReport::print("boot start");
 
     // PSRAM (4MB mapped on both boards) carries the >4KB allocations (album art,
@@ -194,11 +207,13 @@ void setup() {
     digitalWrite(PIN_FLASH_LED, LOW);   // re-assert after the SDMMC pin setup
 #endif
     UI::ready();
+    Power::restore();
     HeapReport::print("after storage mount");
 
     // 5. Controls. LAST before the tasks on purpose: with touch it ends Serial
     //    and turns GPIO 1/3 into the I2C bus, so everything above gets logged.
     Input::init();
+    Input::noteActivity();      // the idle time counts from here
 
     // 6. Spawn FreeRTOS tasks. Heap is tight after the BT stack + FATFS mount,
     //    and each stack must come from a single contiguous block. Create the

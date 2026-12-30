@@ -45,6 +45,13 @@ namespace Input {
     /// Call from one task only (the UI task).
     bool getEvent(InputEvent &evt, uint32_t &atMs);
 
+    /// Throw away everything queued. Same task as getEvent().
+    void discard();
+
+    /// millis() when a control or the serial console was last used
+    uint32_t lastActivity();
+    void noteActivity();
+
     /// Queue an event (used by the button/encoder driver and the debug
     /// serial console). Call from the input task only.
     void inject(InputEvent evt);

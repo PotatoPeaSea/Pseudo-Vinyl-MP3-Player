@@ -3,6 +3,7 @@
 #include <BluetoothA2DPSource.h>
 #include <Preferences.h>
 #include <esp_bt.h>   // esp_bt_sleep_disable
+#include <esp_bt_main.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/ringbuf.h>
 
@@ -65,6 +66,7 @@ static Preferences prefs;
 static String targetName;
 static volatile bool started = false;
 static volatile bool connected = false;
+static volatile bool closing = false;     // shutdown() is running: no new scans
 static volatile bool streaming = false;   // A2DP media stream running
 static String connectedDev;
 
@@ -194,7 +196,7 @@ static void connectionStateChanged(esp_a2d_connection_state_t state, void *) {
             // The library does NOT rescan after a disconnect or a failed
             // call, so restart discovery ourselves. maintain() also calls the
             // saved speaker directly.
-            esp_bt_gap_start_discovery(ESP_BT_INQ_MODE_GENERAL_INQUIRY, 10, 0);
+            if (!closing) esp_bt_gap_start_discovery(ESP_BT_INQ_MODE_GENERAL_INQUIRY, 10, 0);
             break;
     }
 }
@@ -296,6 +298,30 @@ void BtMgr::stop() {
     connected = false;
     streaming = false;
     Serial.println("[BT] A2DP source stopped");
+}
+
+void BtMgr::shutdown() {
+    if (!started) return;
+    closing = true;
+    if (saveAddr) {
+        saveAddr = false;
+        prefs.putBytes("addr", targetAddr, ESP_BD_ADDR_LEN);
+    }
+    // Say goodbye properly, or the speaker waits for its own link timeout and
+    // may refuse the reconnect after a quick wake-up
+    if (connected) {
+        a2dp.disconnect();
+        for (int i = 0; i < 100 && connected; i++) delay(20);
+    }
+    started = false;
+    esp_bt_gap_cancel_discovery();
+    delay(50);
+    // Not a2dp.end(): that forgets the speaker's address before disconnecting
+    // and frees memory nobody needs any more. The radio must be off before
+    // deep sleep, which is these two.
+    esp_bluedroid_disable();
+    esp_bt_controller_disable();
+    Serial.println("[BT] Radio off");
 }
 
 bool BtMgr::isStarted() {

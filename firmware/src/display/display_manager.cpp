@@ -126,6 +126,33 @@ void Display::update() {
     }
 }
 
+static bool asleep = false;
+
+void Display::sleep() {
+    if (asleep) return;
+    asleep = true;
+    tft.writecommand(TFT_DISPOFF);
+    tft.writecommand(TFT_SLPIN);
+    delay(5);       // before the next command
+}
+
+void Display::wake() {
+    if (!asleep) return;
+    asleep = false;
+    tft.writecommand(TFT_SLPOUT);
+    delay(120);     // the panel's supplies need this long
+    tft.writecommand(TFT_DISPON);
+}
+
+void Display::powerDown() {
+    sleep();
+    for (int pin : {PIN_TFT_SCLK, PIN_TFT_MOSI, PIN_TFT_DC}) {
+        pinMatrixOutDetach(pin, false, false);      // off the SPI block
+        pinMode(pin, OUTPUT);
+        digitalWrite(pin, LOW);
+    }
+}
+
 void Display::setBacklight(uint8_t brightness) {
     // No backlight control pin on this display module — no-op.
     (void)brightness;

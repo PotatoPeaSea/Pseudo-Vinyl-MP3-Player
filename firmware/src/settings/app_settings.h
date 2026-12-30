@@ -1,6 +1,10 @@
 #pragma once
 #include <Arduino.h>
 
+// Limits of battCal: the ESP32 ADC and the divider are a few percent off at most
+#define BATT_CAL_MIN 9000
+#define BATT_CAL_MAX 11000
+
 /**
  * User settings kept in NVS (namespace "ringui"). The paired speaker and the
  * volume have their own places in BtMgr and AudioMgr.
@@ -17,6 +21,7 @@ struct AppSettings {
     bool pauseInBreaks = false;     // false: music keeps playing
     bool chime = true;
     uint8_t playMode = 0;           // PlayMode
+    uint16_t battCal = 10000;       // battery voltage correction, 10000 = x1.0
     String focusPlaylist;           // folder name, "" = none
 };
 
@@ -29,4 +34,6 @@ namespace Settings {
     /// Note a change; it is written later by service()
     void changed(uint32_t now);
     void service(uint32_t now);
+    /// Write it now, if anything is waiting
+    void flush();
 }

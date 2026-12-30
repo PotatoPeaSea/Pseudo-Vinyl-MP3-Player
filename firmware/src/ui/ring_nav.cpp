@@ -14,6 +14,13 @@ void RingNav::setConfig(const UiConfig &c) {
     pomo.setConfig(cfg.timer);
 }
 
+void RingNav::restore(const Saved &s) {
+    if (!s.timer.active) return;
+    pomo.restore(s.timer);
+    pausedByTimer = s.pausedByTimer;
+    scr = UiScreen::Timer;
+}
+
 // ── Music and the timer ─────────────────────────────────────
 // pausedByTimer remembers that the break stopped the music, so focus brings
 // back only music the user had running. Any play/pause, track change or song

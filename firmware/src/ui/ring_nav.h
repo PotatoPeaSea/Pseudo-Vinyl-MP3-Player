@@ -33,8 +33,8 @@ enum class TimerSetting : uint8_t {
 static const int TIMER_SETTINGS = 7;
 
 /// Rows of the settings list
-enum class SettingsRow : uint8_t { Timer, About };
-static const int SETTINGS_ROWS = 2;
+enum class SettingsRow : uint8_t { Timer, Battery, About };
+static const int SETTINGS_ROWS = 3;
 
 struct UiConfig {
     Pomodoro::Config timer;
@@ -88,6 +88,14 @@ public:
     void input(UiInput in, uint32_t atMs);
     /// Runs the timer and the timeouts; call every UI tick
     void tick(uint32_t now);
+
+    /// The timer across a restart. Opens its screen if there is one to show.
+    struct Saved {
+        Pomodoro::Saved timer;
+        bool pausedByTimer;
+    };
+    Saved save() const { return {pomo.save(), pausedByTimer}; }
+    void restore(const Saved &s);
 
     // ── For drawing ─────────────────────────────────────────
     UiScreen screen() const { return scr; }

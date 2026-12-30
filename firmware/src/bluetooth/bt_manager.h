@@ -30,6 +30,10 @@ namespace BtMgr {
     /// Stop A2DP (wired output mode)
     void stop();
 
+    /// Disconnect and switch the radio off, before deep sleep. Final: only a
+    /// restart brings Bluetooth back. Takes up to 2 s.
+    void shutdown();
+
     /// Reconnect to the saved speaker when needed (call a few times a second)
     void maintain();
 

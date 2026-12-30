@@ -39,6 +39,9 @@ namespace Storage {
     /// Mount the SD card: SPI on PCB v3, SDMMC 1-bit on the ESP32-CAM
     bool init();
 
+    /// Unmount, before deep sleep
+    void end();
+
     /// Check if SD card is mounted
     bool isMounted();
 

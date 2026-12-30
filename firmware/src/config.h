@@ -81,6 +81,14 @@
 #define ART_MAX_SIDE        240
 #define ART_MAX_BYTES       (ART_MAX_SIDE * ART_MAX_SIDE * 2)
 
+// ── Power saving (power/power_manager.h) ────────────────────
+// Counted while no sound goes out, no timer runs and no control is used.
+// Deep sleep also needs PIN_WAKE from the board header.
+#define BLANK_AFTER_MS      (30 * 1000UL)
+#define DEEP_SLEEP_AFTER_MS (5 * 60 * 1000UL)
+#define BLANK_POLL_MS       50      // UI task loop while the screen is off
+#define BLANK_AUDIO_MS      20      // audio task loop, same
+
 // ── UI Constants ────────────────────────────────────────────
 #define VINYL_SPIN_SPEED_DEG 1       // Degrees per frame — was 2 (120°/s);
                                       // halved because the bigger per-frame

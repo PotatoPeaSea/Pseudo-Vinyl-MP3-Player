@@ -500,7 +500,7 @@ against stand-ins for the hardware.
 
 **Known gaps:**
 
-- No battery level: with no cell fitted, GPIO 36 reads the charger's output.
+- Battery level is estimated from the voltage only (NOTES.md, Battery gauge).
   No brightness (backlight is wired on) and no auto-sleep.
 - "First song at the wrong rate" from section 8 is unchanged.
 - `tools/prescale_art/spotify_sync/limits.py` still assumes the old limits

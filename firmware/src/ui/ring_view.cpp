@@ -18,6 +18,9 @@
 #define SHORTB  lv_color_hex(0x8FBF8A)
 #define LONGB   lv_color_hex(0x78A9D0)
 
+// From here down the battery is shown in red, and also on the record
+static const int LOW_BATTERY = 15;
+
 static uint8_t opa(float f) { return (uint8_t)(f * 255 + 0.5f); }
 
 static lv_color_t phaseColor(Pomodoro::Phase p) {
@@ -177,6 +180,23 @@ void RingView::timerPill(const RingNav &nav, float y, uint32_t now) {
     pips(nav, y + 21, 3.6f, 13, true);
 }
 
+// A cell 22 px wide, filled as far as it is charged
+void RingView::battery(const PlayerView &pv, float x, float y) {
+    const bool low = !pv.charging && pv.battery <= LOW_BATTERY;
+    const lv_color_t c = low ? FOCUS : CREAM;
+    s.rrect(x - 11, y - 5.5f, 20, 11, 3, INK, 0, c, 1.5f, 255);
+    s.rrect(x + 9.5f, y - 2, 2, 4, 1, c, 255);
+    const float w = pv.charging ? 15 : fmaxf(1.5f, 15 * pv.battery / 100.0f);
+    s.rrect(x - 8.5f, y - 3, w, 6, w < 3 ? w / 2 : 1.5f, c, pv.charging ? opa(0.45f) : 255);
+}
+
+// On the record only when it is time to charge
+void RingView::lowBattery(const PlayerView &pv) {
+    if (!pv.hasBattery || pv.charging || pv.battery > LOW_BATTERY) return;
+    s.rrect(103, 15, 34, 18, 9, INK, opa(0.74f));
+    battery(pv, 120, 24);
+}
+
 void RingView::volume(const PlayerView &pv) {
     s.record(pv.texture, pv.textureVersion, pv.angle10, INK, 22);       // 70% dark
     s.disc(120, 120, 7, INK);
@@ -244,6 +264,7 @@ void RingView::record(const RingNav &nav, const PlayerView &pv, uint32_t now) {
         s.disc(120, 49, 12, INK, opa(0.74f));
         s.icon(*modeIcon(pv.playMode, 16), 120, 49, CREAM);
     }
+    lowBattery(pv);
     timerPill(nav, 77, now);
 }
 
@@ -267,6 +288,7 @@ void RingView::waiting(const RingNav &nav, const PlayerView &pv, uint32_t now) {
     s.rrect(40, 158, 160, 26, 13, INK, 0, GOLD, 1.5f, 255);
     s.text(120, 171.5f, "push: Bluetooth", font_mono_14, GOLD);
     timerPill(nav, 206, now);
+    lowBattery(pv);
 }
 
 // ── The ring ────────────────────────────────────────────────
@@ -326,13 +348,22 @@ void RingView::ringMenu(const RingNav &nav, const PlayerView &pv) {
             break;
         case RingItem::Settings:
             name = "Settings";
-            copyText(val, sizeof(val), "Timer, about");
+            copyText(val, sizeof(val), "Timer, battery");
             break;
         case RingItem::Songs:
             name = "Songs";
             hint = "push: browse";
             copyText(val, sizeof(val), pv.playlist);
             break;
+    }
+    if (pv.hasBattery) {
+        char lvl[12];
+        if (pv.charging) copyText(lvl, sizeof(lvl), "charging");
+        else snprintf(lvl, sizeof(lvl), "%d%%", pv.battery);
+        const float w = Scene::textWidth(lvl, font_mono_12), left = 120 - (22 + 6 + w) / 2;
+        battery(pv, left + 11, 78);
+        s.text(left + 28 + w / 2, 78, lvl, font_mono_12,
+               !pv.charging && pv.battery <= LOW_BATTERY ? FOCUS : DIM);
     }
     char cut[100];
     fit(cut, sizeof(cut), val, font_mono_14, 132);

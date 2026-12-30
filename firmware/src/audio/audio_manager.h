@@ -66,8 +66,22 @@ namespace AudioMgr {
     /// (tone is clean). Stops any current playback when enabled.
     void toggleToneTest();
 
+    /// Where the current song is, to carry on there after deep sleep. False
+    /// if no song is open.
+    struct Position {
+        uint32_t fileByte;
+        uint64_t pcmBytes;      // decoded so far, at rate and channels
+        int rate, channels;
+    };
+    bool getPosition(Position &p);
+
+    /// At boot instead of setPlaylist: open the song there, paused
+    void restore(const SongList *songs, int index, const Position &p);
+
     /// Status queries
     bool isPlaying();
+    bool isSounding();          // playing, chime or tone, and a speaker takes it
+    bool isFileOpen();
     int  currentIndex();
     const SongInfo* currentSong();
     const SongList* currentList();      // the list currentIndex() belongs to

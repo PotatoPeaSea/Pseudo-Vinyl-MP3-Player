@@ -70,6 +70,17 @@ void Pomodoro::skip(uint32_t now) {
     }
 }
 
+void Pomodoro::restore(const Saved &s) {
+    if (!s.active) return;
+    ph = s.phase;
+    isActive = true;
+    isRunning = false;
+    isWaiting = s.waiting;
+    done = s.done;
+    rem = s.rem;
+    total = s.total;
+}
+
 void Pomodoro::end() {
     isActive = isRunning = isWaiting = false;
     done = 0;

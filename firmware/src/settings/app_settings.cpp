@@ -21,6 +21,8 @@ void Settings::load() {
     cfg.pauseInBreaks = prefs.getBool("brkpause", d.pauseInBreaks);
     cfg.chime = prefs.getBool("chime", d.chime);
     cfg.playMode = within(prefs.getUChar("playmode", d.playMode), 0, 3, d.playMode);
+    cfg.battCal = prefs.getUShort("battcal", d.battCal);
+    if (cfg.battCal < BATT_CAL_MIN || cfg.battCal > BATT_CAL_MAX) cfg.battCal = d.battCal;
     // getString() logs an error for a key that was never stored
     cfg.focusPlaylist = prefs.isKey("focuspl") ? prefs.getString("focuspl", "") : String();
     stored = cfg;
@@ -36,7 +38,11 @@ void Settings::changed(uint32_t now) {
 }
 
 void Settings::service(uint32_t now) {
-    if (!dirty || now - dirtySince < SAVE_DELAY_MS) return;
+    if (now - dirtySince >= SAVE_DELAY_MS) flush();
+}
+
+void Settings::flush() {
+    if (!dirty) return;
     dirty = false;
     if (cfg.focusMin != stored.focusMin) prefs.putUChar("focus", cfg.focusMin);
     if (cfg.shortMin != stored.shortMin) prefs.putUChar("short", cfg.shortMin);
@@ -45,6 +51,7 @@ void Settings::service(uint32_t now) {
     if (cfg.pauseInBreaks != stored.pauseInBreaks) prefs.putBool("brkpause", cfg.pauseInBreaks);
     if (cfg.chime != stored.chime) prefs.putBool("chime", cfg.chime);
     if (cfg.playMode != stored.playMode) prefs.putUChar("playmode", cfg.playMode);
+    if (cfg.battCal != stored.battCal) prefs.putUShort("battcal", cfg.battCal);
     if (cfg.focusPlaylist != stored.focusPlaylist) prefs.putString("focuspl", cfg.focusPlaylist);
     stored = cfg;
 }

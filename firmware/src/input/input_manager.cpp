@@ -17,7 +17,10 @@ static volatile uint32_t eventTime[EVENT_QUEUE_SIZE];
 static volatile uint8_t qHead = 0;
 static volatile uint8_t qTail = 0;
 
+static volatile uint32_t activityAt = 0;
+
 static void pushEvent(InputEvent evt) {
+    activityAt = millis();
     uint8_t next = (qHead + 1) % EVENT_QUEUE_SIZE;
     if (next != qTail) {    // Don't overflow
         eventQueue[qHead] = evt;
@@ -158,6 +161,18 @@ bool Input::getEvent(InputEvent &evt, uint32_t &atMs) {
     atMs = eventTime[qTail];
     qTail = (qTail + 1) % EVENT_QUEUE_SIZE;
     return true;
+}
+
+void Input::discard() {
+    qTail = qHead;
+}
+
+uint32_t Input::lastActivity() {
+    return activityAt;
+}
+
+void Input::noteActivity() {
+    activityAt = millis();
 }
 
 void Input::inject(InputEvent evt) {

@@ -6,6 +6,7 @@
 #include "../display/display_manager.h"
 #include "../display/ui_manager.h"
 #include "heap_report.h"
+#include "../power/power_manager.h"
 
 // ── Command table ───────────────────────────────────────────
 // Each command maps a word (and a single-key shortcut) to an event.
@@ -59,6 +60,7 @@ static const UiCommand UI_COMMANDS[] = {
     { "speed",    "speed <n>: run the timer n times faster (\"speed 1\" = normal)" },
     { "endphase", "End the running timer phase now" },
     { "chime",    "chime [2]: play the focus-over chime (2 = break-over)" },
+    { "batt",     "Battery state; batt <mV>: correct it to a multimeter reading (0 = undo)" },
     { "mode",     "Cycle play mode" },
     { "tone",     "Toggle 440Hz test tone (bypasses SD+MP3)" },
 };
@@ -75,6 +77,8 @@ static void printHelp() {
     }
     for (const UiCommand &c : UI_COMMANDS) Serial.printf("  %-11s %s\n", c.word, c.help);
     Serial.println("  heap        Heap report (internal + PSRAM) and UI frame timing");
+    Serial.println("  blank       Screen off now (normally after 30 s idle)");
+    Serial.println("  sleep       Deep sleep now (normally after 5 min idle); push the knob to wake");
     Serial.println("  help   (?)  Show this list");
     Serial.println();
     Serial.println("  Repeat with a count: \"cw 5\" turns the encoder 5 clicks.");
@@ -126,6 +130,15 @@ static void handleLine(char *line) {
         return;
     }
 
+    if (strcmp(word, "blank") == 0) {
+        Power::requestBlank();
+        return;
+    }
+    if (strcmp(word, "sleep") == 0) {
+        Power::requestOff();
+        return;
+    }
+
     for (const UiCommand &c : UI_COMMANDS) {
         if (strcmp(word, c.word) != 0) continue;
         if (!UI::console(word, countStr)) Serial.println("[Debug] busy, try again");
@@ -162,6 +175,7 @@ void DebugConsole::init() {
 void DebugConsole::poll() {
     while (Serial.available()) {
         char c = Serial.read();
+        Input::noteActivity();
 
         if (c == '\r') continue;
 

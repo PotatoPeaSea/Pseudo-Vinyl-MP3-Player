@@ -70,6 +70,8 @@
 #define PIN_ENC_A           32
 #define PIN_ENC_B           33
 #define PIN_ENC_SW          26
+// Wakes the player from deep sleep. Must be an RTC GPIO.
+#define PIN_WAKE            PIN_ENC_SW
 // Swapped 2026-12-18: on the assembled player the button used as Next is SW4
 // (GPIO 35) and Prev is SW3 (GPIO 34), the reverse of the schematic names.
 #define PIN_BTN_NEXT        35
@@ -87,6 +89,6 @@
 
 // ── Battery sense ───────────────────────────────────────────
 // VBAT → 220k → GPIO 36 → 100k → GND, so a 4.2V cell reads ~1.31V.
-// Only pcbv3-pintest reads it; the player has no battery display yet.
+// Read by power/battery.cpp. C12 (100nF) at the pin steadies it.
 #define PIN_BATT_ADC        36      // ADC1_CH0
 #define BATT_DIVIDER        3.2f    // (220k + 100k) / 100k
